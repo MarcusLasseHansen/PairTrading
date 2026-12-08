@@ -1,0 +1,169 @@
+import yfinance as yf
+from datetime import datetime
+import os
+import io
+import pandas as pd
+import requests
+
+def download_data(settings):
+    """
+    Download, align, and clean ticker universe outputting to data/data.csv
+
+    Downloads the data from the tickers in settings and cleans up any
+    missing dates. These tickers are assumed to be only missing a few dates
+    such as weekends and holidays. It will however aggressively drop any
+    dates missing in one ticker for the rest.
+
+    Parameters
+    ----------
+       settings : Settings
+          Class containing settings for the calculation
+    Returns
+    ----------
+       None
+    """
+    if not os.path.isdir("data"):
+        if os.path.isfile("data"):
+            print("expected path ./data/ is a file, unable to proceed")
+            import sys
+            sys.exit()
+        print("creating directory ./data/")
+        os.mkdir("data")
+    if os.path.isfile("data/data.csv"): return
+
+    data = yf.download(  tickers=[ticker for bucket in settings.tickers.values() for ticker in bucket]
+                         , interval="1d"
+                         , start=settings.start_date
+                         , end=settings.end_date
+                         , auto_adjust=True
+                       )
+
+    data = data.dropna(how="all",axis="columns")
+    data = data.dropna(how="any",axis="index")
+    data.to_csv("data/data.csv")
+
+
+def get_data():
+    """
+    Loads data from data/data.csv to memory.
+
+    The data is assumed to be written to from download_data.
+
+    Parameters
+    ----------
+       None
+    Returns
+    ----------
+       tuple(Pandas.DataFrame, Pandas.DataFrame, Pandas.DataFrame)
+          Returns three dataframes for the daily price at closing,
+          daily price at open, and daily volume data respectively.
+    """
+    if not os.path.isfile("data/data.csv"):
+        print("\nAttempted to import data/data.csv, it is not a file")
+        import sys
+        sys.exit()
+    temp_data = pd.read_csv("data/data.csv",header=[0, 1], index_col=0, parse_dates=True)
+    close_data = temp_data["Close"]
+    open_data = temp_data["Open"]
+    volume_data = temp_data["Volume"]
+    return close_data,open_data,volume_data
+
+def download_rates(settings):
+    """
+    Download the rates seireses from https://fred.stlouisfed.org/
+
+    Parameters
+    ----------
+       settings : Settings
+          Class containing settings
+    Returns
+    ----------
+       None
+    """
+    if os.path.isfile("data/rates.csv"):
+        return
+
+    rates = {}
+    #DFF = FRED series for fed funds effective rate for USD
+    #DGS3MO FRED series for 3-month T-bill (what i use as risk free rate)
+    for name in ["DFF", "DGS3MO"]:
+        try:
+            req = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv?id={}".format(name))#, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+            req.raise_for_status()
+            temp_dat = pd.read_csv(io.StringIO(req.text), index_col=0, parse_dates=True, na_values=".")
+            rates[name] = pd.to_numeric(temp_dat.iloc[:, 0])
+        except (requests.RequestException, ValueError, IndexError) as error:
+            print("Download rates failed:", error)
+            sys.exit()
+    pd.DataFrame(rates).loc[settings.start_date:settings.end_date].to_csv("data/rates.csv")
+
+def get_rates(dates, settings):
+    """
+    Load the interest rates on each date from data/rates.csv
+
+    The last published rate carries forward over weekends and holidays.
+
+    Parameters
+    ----------
+       dates : Pandas.DatetimeIndex
+          Trading days of the backtest
+       settings : Settings
+          Class containing settings
+    Returns
+    ----------
+       tuple(Pandas.Series, Pandas.Series)
+          The benchmark rate on every calendar day
+    """
+    rates = pd.read_csv("data/rates.csv", index_col=0, parse_dates=True) / 100
+    for name in ["DFF", "DGS3MO"]:
+        published = rates[name].dropna()
+        if published.index[0] > dates[0] or published.index[-1] < dates[-1] - pd.Timedelta(days=7):
+            print(f"data/rates.csv has {name} from {published.index[0].date()} to {published.index[-1].date()}, the backtest has dates from {dates[0].date()} to {dates[-1].date()}.")
+            sys.exit()
+
+    days = pd.date_range(dates[0], dates[-1])
+    rates = rates.reindex(rates.index.union(days)).ffill().reindex(days)
+    return rates["DFF"], rates["DGS3MO"].reindex(dates)
+
+def download_benchmarks(settings):
+    """
+    Download the benchmark tickers used for alpha and beta to data/benchmarks.csv
+    Kept in a separate file from data/data.csv so benchmarks aren't traded
+
+    Parameters
+    ----------
+       settings : Settings
+          Class containing settings
+    Returns
+    ----------
+       None
+    """
+    if os.path.isfile("data/benchmarks.csv"): return
+    data = yf.download(  tickers=settings.benchmark_tickers
+                         , interval="1d"
+                         , start=settings.start_date
+                         , end=settings.end_date
+                         , auto_adjust=True
+                       )
+    close = data["Close"]
+    if isinstance(close, pd.Series):
+        close = close.to_frame(name=settings.benchmark_tickers[0])
+    close[settings.benchmark_tickers].to_csv("data/benchmarks.csv")
+
+def get_benchmarks(dates, settings):
+    """
+    Load data/benchmarks.csv on relavant dates
+
+    Parameters
+    ----------
+       dates : Pandas.DatetimeIndex
+          Trading days of the backtest
+       settings : Settings
+          Class containing settings
+    Returns
+    ----------
+       Pandas.DataFrame
+          Adjusted close of each benchmark ticker
+    """
+    prices = pd.read_csv("data/benchmarks.csv", index_col=0, parse_dates=True)
+    return prices[list(settings.benchmark_tickers)].reindex(dates)

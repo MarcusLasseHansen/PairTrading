@@ -1,0 +1,10 @@
+# Emacs backup files
+*~
+\#*\#
+.\#*
+
+# Emacs temporary / auto-save files
+auto-save-list/
+
+# Python virtual environment
+.venv/
