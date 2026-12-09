@@ -3,8 +3,9 @@
 \#*\#
 .\#*
 
-# Emacs temporary / auto-save files
-auto-save-list/
-
 # Python virtual environment
 .venv/
+
+# Data files
+data/
+trade_log.csv

@@ -5,20 +5,17 @@ from statsmodels.api import OLS, add_constant
 
 def calc_half_life(ticker_data, spreads, pairs):
     """
-    NOT UP TO DATE, FIX LATER TODO
-
     Estimate the half-lifes of spreads in ticker-universe.
 
-    Calculate estimated half-life of the spreads under the assumption
-    that the spreads are AR(1). The hedge-ratios are constructed from a
-    OLS, and the adjustment coefficient lambda for the Kendall
-    small-sample bias correction is estimated from the spreads differenced.
+    The spreads are produces by the z-score (signal) mode. Each spread
+    is assumed AR(1). delta S_t = c + lambda S_{t-1} is fitted and lambda
+    gets kendall small-sample bias corrected. The half life is given as
+    ln(0.5)/ln(1+lambda).
 
     Notes
     ----------
-    Needs long windows to be accurate, in my testing atleast 200 observations.
-           Ideally 500 observations, however the dynamics of the spread has probably
-           changed drastically by then.
+    Needs long windows to be accurate. Spreads with fewer than 200
+    observations are skipped. A lambda outside (-1; 0) gives NaN.
 
     Parameters
     ----------

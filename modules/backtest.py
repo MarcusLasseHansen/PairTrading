@@ -15,7 +15,8 @@ class position:
     short_shares: int
     long_ticker: str
     short_ticker: str
-    entry_date: pd.Timestamp
+    entry_signal_date: pd.Timestamp
+    entry_fill_date: pd.Timestamp
     entry_signal: int
     buy_price: float = 0.0
     half_life: float = 0.0
@@ -34,8 +35,11 @@ class Trade:
     long_ticker: str
     short_ticker: str
     entry_signal: int
-    entry_date: pd.Timestamp
-    exit_date: pd.Timestamp
+    entry_signal_date: pd.Timestamp
+    entry_fill_date: pd.Timestamp
+    exit_signal_date: pd.Timestamp
+    exit_fill_date: pd.Timestamp
+    days_held: int
     raw_pnl: float
     fees: float
     borrow_cost: float
@@ -51,8 +55,8 @@ class Trade:
     entry_z_score: float = 0.0
 
     @property
-    def days_held(self):
-        return (self.exit_date - self.entry_date).days
+    def calendar_days_held(self):
+        return (self.exit_fill_date - self.entry_fill_date).days
 
     @property
     def pnl_after_fees(self):
@@ -71,8 +75,9 @@ class TradeLog:
     "net"  -> after fees, commissions, spread, and borrow interest
     """
     #TODO: fix the shady bases and columns below, have to think of pretty code design
-    trade_log_cols = ["bucket", "long_ticker", "short_ticker", "entry_signal", "entry_date", "exit_date",
-                      "days_held", "half_life", "raw_pnl", "fees", "spread_cost", "borrow_cost", "pnl_after_fees",
+    trade_log_cols = ["bucket", "long_ticker", "short_ticker", "entry_signal",
+                      "entry_signal_date", "entry_fill_date", "exit_signal_date", "exit_fill_date",
+                      "days_held", "calendar_days_held", "half_life", "raw_pnl", "fees", "spread_cost", "borrow_cost", "pnl_after_fees",
                       "pnl_after_borrow", "reason", "exit_z", "entry_standard_deviation", "entry_mean_spread", "entry_z_score", "entry_alpha", "entry_beta"]
     pnl_bases = {"raw": "raw_pnl", "fees": "pnl_after_fees", "net": "pnl_after_borrow"}
 
@@ -129,6 +134,7 @@ class portfolio:
         self.cash = settings.initial_capital
         self.initial_capital = settings.initial_capital
         self.positions = {}
+        self.trading_dates = pd.DatetimeIndex(dates)
         self.blocked_pairs = set()
         self.max_open_trades = settings.max_pairs
         self.settings = settings
@@ -170,6 +176,7 @@ class portfolio:
         self.equity_no_int_curve = pd.Series(index=dates)
         self.cash_curve = pd.Series(index=dates)
         self.gross_exposure_curve = pd.Series(index=dates)
+        self.gross_dollars_curve = pd.Series(index=dates)
         self.net_exposure_curve = pd.Series(index=dates)
         self.cumulative_return = pd.Series(index=dates)
 
@@ -177,6 +184,7 @@ class portfolio:
         self.equity_no_int_curve.name = "equity_no_interest"
         self.cash_curve.name = "cash"
         self.gross_exposure_curve.name = "gross_exposure"
+        self.gross_dollars_curve.name = "gross_dollars"
         self.net_exposure_curve.name = "net_exposure"
         self.cumulative_return.name = "cumulative_return"
 
@@ -217,6 +225,7 @@ class portfolio:
                       long_ticker,
                       short_ticker,
                       beta,
+                      signal_date,
                       fill_date,
                       fill_price,
                       last_close,
@@ -229,12 +238,10 @@ class portfolio:
                       entry_z_score):
         if self.settings.hl_filter or self.settings.time_stoploss:
             if not np.isfinite(half_life) or half_life <= 0:
-                print("Invalid half-life passed", pair, fill_date, signal)
+                print("Invalid half-life passed", pair, signal_date, signal)
         if self.max_open_trades > len(self.positions):
             value_of_trade = min(
-                self.equity(last_close) / (
-                    self.max_open_trades
-                ),
+                self.equity(last_close) * self.settings.gross_leverage / self.max_open_trades,
                 self.cash
             )
             dollar_long = value_of_trade / (1 + beta)
@@ -262,17 +269,19 @@ class portfolio:
                 self.cash -= entry_spread
 
             self.positions[pair] = position(
-                stocks_long, stocks_short,
-                long_ticker, short_ticker,
-                fill_date, signal, buy_price,
-                half_life, entry_fee, entry_spread,
-                entry_gross, entry_alpha, entry_beta,
-                entry_standard_deviation, entry_mean_spread,
-                entry_z_score
+                long_shares=stocks_long, short_shares=stocks_short,
+                long_ticker=long_ticker, short_ticker=short_ticker,
+                entry_signal_date=signal_date, entry_fill_date=fill_date,
+                entry_signal=signal, buy_price=buy_price,
+                half_life=half_life, entry_fee=entry_fee, entry_spread=entry_spread,
+                entry_gross=entry_gross, entry_alpha=entry_alpha, entry_beta=entry_beta,
+                entry_standard_deviation=entry_standard_deviation,
+                entry_mean_spread=entry_mean_spread,
+                entry_z_score=entry_z_score
             )
 
 
-    def close_position(self, pair, fill_price, fill_date, reason="reversion", exit_z=np.nan):
+    def close_position(self, pair, fill_price, signal_date, fill_date, reason="reversion", exit_z=np.nan):
         pos = self.positions.pop(pair)
 
         long_px = fill_price[pos.long_ticker]
@@ -292,8 +301,11 @@ class portfolio:
             long_ticker=pos.long_ticker,
             short_ticker=pos.short_ticker,
             entry_signal=pos.entry_signal,
-            entry_date=pos.entry_date,
-            exit_date=fill_date,
+            entry_signal_date=pos.entry_signal_date,
+            entry_fill_date=pos.entry_fill_date,
+            exit_signal_date=signal_date,
+            exit_fill_date=fill_date,
+            days_held = int(self.trading_dates.get_loc(fill_date) - self.trading_dates.get_loc(pos.entry_fill_date)),
             raw_pnl=exit_value - pos.buy_price,
             fees=pos.entry_fee + exit_fees,
             borrow_cost=pos.borrow_cost,
@@ -309,6 +321,11 @@ class portfolio:
             entry_z_score = pos.entry_z_score
         ))
 
+    def deployed_cash_returns(self):
+        gross = self.gross_dollars_curve
+        base = gross.shift(1).where(gross.shift(1) > 0, gross)
+        mask = base > 0
+        return (self.equity_no_int_curve.diff()[mask] / base[mask]).dropna()
 
     def unrealized_value(self, prices):
         value = 0.0
@@ -359,10 +376,6 @@ class portfolio:
         short_int = max(self.short_collateral(last_close) - 100_000, 0) * max(benchmark - self.short_interest, 0)
         return (cash_int + short_int) * nav / 360
 
-    #modelled after ibkr once again
-    def calculate_loan_fees(self, last_close):
-        return sum(self.daily_borrow_cost(pos, last_close) for pos in self.positions.values())
-
     def trade_log_df(self):
         return self.trade_log.to_df()
 
@@ -398,7 +411,9 @@ class portfolio:
         g, n = self.gross_exposure_curve.dropna(), self.net_exposure_curve.dropna()
         trades = self.trade_log
         held = trades.holding_periods()
-
+        years = len(self.equity_no_int_curve.dropna()) / 252
+        gross = self.gross_dollars_curve.dropna()
+        strategy_pnl = self.equity_no_int_curve.dropna().iloc[-1] - self.initial_capital
         print("Total trades:", len(trades))
         print("Winrate (raw):", trades.winrate("raw"))
         print("Winrate (after fees):", trades.winrate("fees"))
@@ -407,12 +422,22 @@ class portfolio:
         print("Avg pnl per trade (after fees + borrow):", trades.pnl("net").mean())
         print("Total fees:", trades.total_fees())
         print("Total borrow cost:", trades.total_borrow_cost())
-        print("Average Holding Period:", held.mean())
-        print("Max and min holding period:", held.max(), held.min())
+        print("Average holding period (trading days):", held.mean())
+        print("Max and min holding period (trading days):", held.max(), held.min())
         print("Max Drawdown: " + str(self.max_drawdown) + "%")
         print("Avg gross exposure:", g.mean())
         print("Max gross exposure:", g.max())
         print("Avg net exposure:", n.mean())
+        print("Avg gross deployed:", gross.mean())
+        print("Strategy P&L excluding interest ($):", strategy_pnl)
+        if years > 0:
+            print("Annual return on total equity, no interest:", strategy_pnl / self.initial_capital / years)
+            if gross.mean() > 0:
+                print("Annual return on avg gross deployed, no interest:", strategy_pnl / gross.mean() / years)
+        if len(self.deployed_cash_returns()) > 1:
+            print("Yearly mean return on deployed capital:", 252 * self.deployed_cash_returns().mean())
+            print("Yearly vol on deployed capital:", np.sqrt(252) * self.deployed_cash_returns().std(ddof=1))
+            print("Sharpe deployed capital (days in market):", sharpe_ratio(self.deployed_cash_returns(), 0))
         print("Time in market:", (g > 0).mean())
         print("Cash consistency:", str(self.cash_consistency() * 100) + "%")
         if interest:
@@ -428,6 +453,7 @@ class portfolio:
         #Rounded to remove noise, hopefully we are working with enough money for it to not matter
         self.equity_no_int_curve.at[date] = round(self.equity_curve.at[date] - self.cash_interest_earned, 6)
         self.gross_exposure_curve.at[date], self.net_exposure_curve.at[date] = self.exposure(price)
+        self.gross_dollars_curve.at[date] = self.gross_exposure_curve.at[date] * self.equity_curve.at[date]
         self.cash_curve.at[date] = self.cash
         self.cumulative_return.at[date] = ( self.equity_curve.at[date] / self.initial_capital ) - 1
 
@@ -436,23 +462,23 @@ class portfolio:
             if abs(z_scores[pair]) < self.settings.z_score_threshold:
                 self.blocked_pairs.discard(pair)
 
-    def stop_loss(self, signal_date, fill_price, dates, z_scores, signal_close_data):
+    def stop_loss(self, signal_date, check_price, fill_date, fill_price, dates, z_scores, signal_close_data):
         stopped = []
         now = dates.get_loc(signal_date)
         if self.settings.time_stoploss:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
-                if now - dates.get_loc(pos.entry_date) > self.settings.max_holding_time * pos.half_life:
+                if now - dates.get_loc(pos.entry_signal_date) > self.settings.max_holding_time * pos.half_life:
                     exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
-                    self.close_position((ticker_x,ticker_y), fill_price, signal_date, reason="time_stoploss", exit_z=exit_z)
+                    self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="time_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
-        if self.settings.time_stoploss:
+        if self.settings.abs_time_stoploss:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
-                if now - dates.get_loc(pos.entry_date) > self.settings.abs_time_max_days:
+                if now - dates.get_loc(pos.entry_signal_date) > self.settings.abs_time_max_days:
                     exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
-                    self.close_position((ticker_x,ticker_y), fill_price, signal_date, reason="time_stoploss", exit_z=exit_z)
+                    self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="abs_time_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
         if self.settings.disaster_stoploss:
@@ -460,14 +486,14 @@ class portfolio:
                 pair = (ticker_x,ticker_y)
                 if pair in stopped: continue
                 exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
-                long_px = fill_price[pos.long_ticker]
-                short_px = fill_price[pos.short_ticker]
+                long_px = check_price[pos.long_ticker]
+                short_px = check_price[pos.short_ticker]
                 fees = pos.entry_fee + self.calc_close_fees(pos.long_shares, long_px, pos.short_shares, short_px)
                 spread = pos.entry_spread + self.calc_spread_cost(pos.long_shares, long_px, pos.short_shares, short_px)
                 pnl = ((pos.long_shares * long_px - pos.short_shares * short_px) - pos.buy_price) - fees - spread - pos.borrow_cost
-                #print(f"{pnl: .4f} {pos.entry_gross: .4f} {pnl/pos.entry_gross: .4f} {signal_date} {(signal_date-pos.entry_date).days}")
+                #print(f"{pnl: .4f} {pos.entry_gross: .4f} {pnl/pos.entry_gross: .4f} {signal_date} {(signal_date-pos.entry_signal_date).days}")
                 if pnl/pos.entry_gross <= -self.settings.max_disaster:
-                    self.close_position(pair, fill_price, signal_date, reason="disaster_stoploss", exit_z=exit_z)
+                    self.close_position(pair, fill_price, signal_date, fill_date, reason="disaster_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
         if self.settings.divergence_stop_loss:
@@ -476,7 +502,7 @@ class portfolio:
                 if pair in stopped: continue
                 exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
                 if (exit_z - pos.entry_z_score) * pos.entry_signal >= self.settings.divergence_sigma:
-                    self.close_position(pair, fill_price, signal_date, reason="divergence_stoploss", exit_z=exit_z)
+                    self.close_position(pair, fill_price, signal_date, fill_date, reason="divergence_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
         return stopped
@@ -525,12 +551,12 @@ class portfolio:
 
     def alpha_beta(self, risk_free_rate, benchmark_prices):
         daily_rf = (1 + risk_free_rate) ** (1 / 252) - 1
-        curves = {"": self.equity_curve.pct_change() - (daily_rf if self.interest else 0.0)}
+        curves = {"": self.equity_curve.pct_change() - (daily_rf if self.accrue_interest else 0.0)}
         if self.interest:
             curves[" no interest"] = self.equity_no_int_curve.pct_change()
         ticker_width = max(len(t + suffix) for t in benchmark_prices.columns for suffix,_ in curves.items())
         for ticker in benchmark_prices.columns:
-            bench_excess = benchmark_prices[ticker].pct_change() - (daily_rf if self.interest else 0.0)
+            bench_excess = benchmark_prices[ticker].pct_change() - (daily_rf if self.accrue_interest else 0.0)
             for suffix, port_excess in curves.items():
                 temp_data = pd.concat([port_excess, bench_excess], axis=1, keys=["port", "bench"]).dropna()
                 size = len(temp_data)

@@ -1,4 +1,5 @@
 import yfinance as yf
+import sys
 from datetime import datetime
 import os
 import io

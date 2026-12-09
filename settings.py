@@ -20,20 +20,21 @@ class Settings:
     max_pairs = 10 #How many pairs we can trade at a time
     z_score_threshold = 2 #z-score threshold before we attempt trading
     z_score_exit = 0.75 #at what z-score do we exit a pair
-    io_filter = False # Enables or disables checking the integration order of tickers (coint is built upon tested tickers being assumed I(1)), 
+    maximum_z_score = 4 #if z-score is above this we should not enter a trade -> assumed structural break in pair
+    io_filter = False # Enables or disables checking the integration order of tickers (coint is built upon tested tickers being assumed I(1)),
     near_size_filter = False # Filters out pairs that have a severely different size (in theory tickers of same size should somewhat have the same liquidity properties)
     near_size_filter_max_diff = 3 # ticker A vol*price can maximally be k times the vol*price of ticker B
     min_vol_price = 10_000_000 #for banks #If a ticker trades a lower daily average volume*price than this: we don't use it
-    hl_filter = False #Enable half-life filter for choosing pairs
+    hl_filter = True #Enable half-life filter for choosing pairs
     min_half_life = 2 #days
     max_half_life = 20 #days
-    ret_corr = False #Should we filter on the (pearson) correlation of the returns of prices
+    ret_corr = True #Should we filter on the (pearson) correlation of the returns of prices
     px_corr = False #Should we filter on the (pearson) correlation of the log prices directly (Pre‑selection in cointegration‑based pairs trading Marianna Brunetti1 · Roberta De Luca2)
-    min_corr = 0.8
+    min_corr = 0.7
     coint = True #Only use pairs that are cointegrated?
     coint_method = "eg" # "eg" : Engle-Granger cointegration test -  "johan" : Johansen cointegration test
     #It should be noted that Johansen is much less strict than eg as it might find a cointegration vector that isn't the vector the pair trades
-    fdr_method = "BH" #False discovery control on the cointegration tests. Possible settings: "OFF", "BH", or "BY"
+    fdr_method = "OFF" #False discovery control on the cointegration tests. Possible settings: "OFF", "BH", or "BY"
     eg_coint_alpha = 0.15 #Cointegration p-value cutoff for "eg" (raw when FDR=OFF, else just the target)
     johan_coint_alpha = 1 # 0: equivalent to eg: 0.10 - 1: equiv to 0.05 - 2: equiv to 0.01 --- note that johansen is less strict than EG
     hurst_filter = False #Should we use a hurst exponent to estimate if a time series is mean reverting (note: very finicky)
@@ -44,7 +45,7 @@ class Settings:
     hedge_ratio_moving_quantile = 0.50 #only keep the k best pair sorting by the least movement of the hedge ratio
 
     #TODO fix citations here, write something about getting inspiration for
-    #     the ranking of pairs from litterature, see *CITATIONS*
+    #     the ranking of pairs from litterature
     #These two below are hit very hard in volitile market regiemes
     #"min_spread_movement" - Often does bad, it basically prefers the pairs that earn us the least (out of those that are mean reverting)- Pairs Trading: Performance of a Relative Value Arbitrage Rule gatev et al.
     #Do and Faff: "zero_crossings" - same as above. - Does Simple Pairs Trading Still Work? Binh Do & Robert Faff
@@ -60,11 +61,13 @@ class Settings:
     #-----backtest parameters---#
     #############################
     initial_capital = 100000
+    gross_leverage = 2.0
     min_max_hedgeratio = (1/4,4) # The maximum hedgeratio used for creating a pair trade, the hedge ratio is used from the kalman filter
     disaster_stoploss = True #enables disaster stoploss
     max_disaster = 0.4 # how much of our capital used for the pair trade we can lose before pulling out (0.5=50%)
     abs_time_stoploss = True #enables setting below
     abs_time_max_days = 250 # number of days we maximally hold a pair before giving up
+    # Note the below setting uses halflives, however it does not check their reasonablitity. This setting should probably only be used with the halflife filter
     time_stoploss = True # enables setting below, should probably change name, but it is annoying to do so:P
     max_holding_time = 6 # stop after k times the estimated half-life of the pair
     divergence_stop_loss = True #enable setting below

@@ -35,7 +35,8 @@ def get_trade_data( close_data,
        a : float, default 1e-5
           Kalman process-noise scale: the state random-walk variances are
           a times their OLS-implied values. Hand-picked across a wide
-          range of data (see the write-up); change it only for experiments.
+          range of data, with a holdout-period in mind.
+          I do not recall the period in which it was picked, however it is before 2022
           Ignored by "rolling_ols".
 
     Returns

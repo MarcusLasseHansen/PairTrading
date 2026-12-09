@@ -1,17 +1,3 @@
-"""Pair selection module:
-Pairs go through a series of filters and are then ranked
-
-1. Liquidity filter: drop tickers who might produce liquidity problems in a real example
-2. Integration order (optional): test that each ticker is I(1)
-3. Correlation (optional): are the returns of the tickers correlated
-4. Cointegration (optional): drop pairs that are not cointegrated
-5. Stability (optional): drop pairs which hedge ratio is not stable enough
-6. Similar size (optional): drop pairs that are too different in size, and thus have different liquidity profiles
-7. Hurst exponent (optional): only keep spreads which are mean reverting
-8. Half-life (optional): keep spreads that revert with an appropriate half-life
-9. Rank survivors and keep the top N
-"""
-
 import pandas as pd
 import numpy as np
 import sys
@@ -23,6 +9,7 @@ from .cointegration import calc_coint, significant_pairs
 # Source - https://stackoverflow.com/a/67184954
 # Posted by Sergey Bushmanov, modified by community. See post 'Timeline' for change history
 # Retrieved 2026-11-04, License - CC BY-SA 4.0
+# I've changed it a bit, but it seems wrong the remove the above citation
 def hurst(p, l):
     """
     Arguments:
@@ -113,12 +100,15 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
     results = {}
     sort_way = False if settings.pair_ranking in ("min_spread_movement","pvalue","hurst_exp") else True #Horrible fix, but works for now, should probably rewrite
     for ticker_x, ticker_y in pairs_to_trade:
-        if (settings.hl_filter or settings.time_stoploss) and not valid_hl.at[ticker_x,ticker_y]: continue
+        if settings.hl_filter and not valid_hl.at[ticker_x,ticker_y]:
+            continue
+        elif settings.time_stoploss and (hl_df.at[ticker_x,ticker_y] == 0 or pd.isna(hl_df.at[ticker_x,ticker_y])):
+            continue
 
         if settings.pair_ranking == "min_spread_movement": ## prioritises stable pairs, however this is the opposite of what we want for profit -> losses outweigh constant small gains
             results[(ticker_x,ticker_y)] = spreads[(ticker_x, ticker_y)].std() / hl_df.at[ticker_x,ticker_y]
 
-        elif settings.pair_ranking == "pvalue": ## More cointegrated is more good? Not how stats works generally, pretty shit, but a decent baseline
+        elif settings.pair_ranking == "pvalue": ## More cointegrated is more good? Not how stats works generally, pretty shit, but a baseline
             results[(ticker_x,ticker_y)] = coint_df.at[ticker_x,ticker_y]
             if settings.coint_method == "johan": #Stronger cointegration first
                 sort_way = True

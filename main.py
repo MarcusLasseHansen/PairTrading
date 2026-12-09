@@ -30,8 +30,8 @@ if __name__ == "__main__":
     retest_time = settings.retest_time
     pair_find_period = settings.pair_find_period
     z_score_threshold = settings.z_score_threshold
+    max_z_score = settings.maximum_z_score
 
-    cols = list(close_data.columns)
     dates = close_data_raw.index
     ibkr_rates, risk_free_rates = get_rates(dates[init_time+pair_find_period:], settings)
     benchmark_prices = get_benchmarks(dates[init_time+pair_find_period:], settings)
@@ -49,6 +49,8 @@ if __name__ == "__main__":
 
         trade_portfolio.update_interest(last_close, today)
         trade_portfolio.stop_loss(signal_date,
+                                  close_data_raw.loc[signal_date],
+                                  today,
                                   fill_price,
                                   dates,
                                   z_scores.loc[signal_date],
@@ -70,11 +72,13 @@ if __name__ == "__main__":
                 trade_portfolio.close_position((ticker_x,ticker_y),
                                                fill_price,
                                                signal_date,
+                                               today,
                                                exit_z=exit_z)
             elif pos.entry_signal == -1 and exit_z > -settings.z_score_exit:
                 trade_portfolio.close_position((ticker_x,ticker_y),
                                                fill_price,
                                                signal_date,
+                                               today,
                                                exit_z=exit_z)
         if settings.rebalance_drift:
             trade_portfolio.rebalance(fill_price, betas.loc[signal_date])
@@ -94,6 +98,8 @@ if __name__ == "__main__":
 
             if trade_portfolio.positions.get((ticker_x,ticker_y)):
                 continue
+            if z_score > max_z_score:
+                continue
 
             #long ticker_y, short ticker_x
             if z_score > z_score_threshold:
@@ -102,6 +108,7 @@ if __name__ == "__main__":
                                               ticker_x, #short
                                               1/hedge_ratio,
                                               signal_date,
+                                              today,
                                               fill_price,
                                               last_close,
                                               1,
@@ -118,6 +125,7 @@ if __name__ == "__main__":
                                               ticker_y, #short
                                               hedge_ratio,
                                               signal_date,
+                                              today,
                                               fill_price,
                                               last_close,
                                               -1,
