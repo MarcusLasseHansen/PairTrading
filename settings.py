@@ -18,7 +18,7 @@ class Settings:
     @train_time.setter
     def train_time(self, value):
         self._train_time = value
-    method = "Kalman" #"Kalman" # "Kalman" or "rolling_OLS"
+    method = "Kalman" # "Kalman" or "rolling_OLS"
     kalman_z_score_method = "spread" # innovation or spread (spread is palomar, innovation decides based on innovation error compared to signal)
     kalman_a = 5e-5 # Kalman hyperparameter, 5e-5 used by palomar
     freeze_at_trade = True # Should we freeze the spread we're tracking at the trade? I.e. freeze beta, alpha and so on?
