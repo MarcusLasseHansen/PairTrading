@@ -75,9 +75,9 @@ def define_filter_variables(filter_type, init_time, a, y1, y2):
                         ).dot(y1.iloc[:ols_time]-gamma_ls*y2.iloc[:ols_time]))
              / ols_time)
     eps_ls = y1.iloc[:init_time] - mu_ls - y2.iloc[:init_time]*gamma_ls
-    var_mu = a * np.var(eps_ls, ddof=1)
-    var_gamma = a * (np.var(eps_ls, ddof=1)/np.var(y2.iloc[:init_time], ddof=1))
-    var_eps = np.var(eps_ls, ddof=1)
+    var_mu = a * np.var(eps_ls, ddof=0)
+    var_gamma = a * (np.var(eps_ls, ddof=0)/np.var(y2.iloc[:init_time], ddof=0))
+    var_eps = np.var(eps_ls, ddof=0)
 
     #mu and gamma are assumed independent variables
     if filter_type == "kalman_basic":
@@ -91,7 +91,7 @@ def define_filter_variables(filter_type, init_time, a, y1, y2):
         #P = np.array([[var_eps / init_time, 0.0],
         #              [0.0, var_eps / np.sum((x - x.mean())**2)]])
         P = np.array([[var_eps / init_time, 0.0],
-                      [0.0, var_eps / (init_time * np.var(y2.iloc[:init_time], ddof=1))]])  #State covariance matrix
+                      [0.0, var_eps / (init_time * np.var(y2.iloc[:init_time], ddof=0))]])  #State covariance matrix
         Q = np.array([[var_mu, 0.0],
                       [0.0 ,var_gamma]])#  process noise matrix
 
@@ -103,7 +103,7 @@ def define_filter_variables(filter_type, init_time, a, y1, y2):
         if np.dot(eps_ls.iloc[:-1], eps_ls.iloc[:-1]) > 0.0:
             rho = np.clip(np.dot(eps_ls.iloc[:-1], eps_ls.iloc[1:]) / np.dot(eps_ls.iloc[:-1], eps_ls.iloc[:-1]), -0.995, 0.995)
         e = eps_ls.to_numpy()
-        q_eps = np.var(e[1:] - rho*e[:-1], ddof=1)
+        q_eps = np.var(e[1:] - rho*e[:-1], ddof=0)
 
         T = np.array([[1.0, 0.0, 0.0],
                       [0.0, 1.0, 0.0],
@@ -111,7 +111,7 @@ def define_filter_variables(filter_type, init_time, a, y1, y2):
 
         R = np.array([[0.0]])  #measurement noise covariance matrix
         P = np.array([[var_eps/init_time, 0.0, 0.0],
-                      [0.0, var_eps / (init_time * np.var(y2.iloc[:init_time], ddof=1)),0.0],
+                      [0.0, var_eps / (init_time * np.var(y2.iloc[:init_time], ddof=0)),0.0],
                       [0.0, 0.0, q_eps / (1.0-rho*rho)]])  #State covariance matrix
         Q = np.array([[var_mu, 0.0, 0.0],
                       [0.0, var_gamma, 0.0],
@@ -199,10 +199,6 @@ def kalman_filter(filter_type, z_score_method, close_data, init_time, a):
                                                        )
                                           for matrix in [betas, alphas, spreads, errors]
                                           )
-    #Originally Palomar suggests using Chan's e / sqrt(Q*t) to normalize the z-score
-    #However, Qt approximates to R as P decreases over time, which would measure the current
-    #dates forecast error in units of the initial period's volatility. This ofcourse makes no sense.
-    #The z-score is instead the forecast error over its rolling standard deviation.
     if z_score_method == "innovation":
         error_stds = errors.rolling(init_time).std().shift(1)
         z_scores = errors / error_stds
@@ -210,8 +206,8 @@ def kalman_filter(filter_type, z_score_method, close_data, init_time, a):
         spread_means = pd.DataFrame(0.0, index=errors.index, columns=errors.columns)
         spread_stds = error_stds / (1.0 + betas)
     elif z_score_method == "spread":
-        spread_means = spreads.rolling(init_time).mean().shift(1)
-        spread_stds = spreads.rolling(init_time).std().shift(1)
+        spread_means = spreads.rolling(init_time).mean()
+        spread_stds = spreads.rolling(init_time).std()
         z_scores = (spreads - spread_means) / spread_stds
     else:
         raise Exception(f"Not properly picked z_score calculation method for kalman filter: {z_score_method}")

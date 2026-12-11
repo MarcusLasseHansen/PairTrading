@@ -20,6 +20,7 @@ class Settings:
         self._train_time = value
     method = "Kalman" #"Kalman" # "Kalman" or "rolling_OLS"
     kalman_z_score_method = "spread" # innovation or spread (spread is palomar, innovation decides based on innovation error compared to signal)
+    kalman_a = 5e-5 # Kalman hyperparameter, 5e-5 used by palomar
     freeze_at_trade = True # Should we freeze the spread we're tracking at the trade? I.e. freeze beta, alpha and so on?
     #############################
     #--pairfinding parameters---#
@@ -88,7 +89,7 @@ class Settings:
     def zero_crossings_min(self, value):
         self._zero_crossings_min = value
 
-    max_find_pairs = 999999 # The best k pairs from the ranked pair search are sent to the trading loop, found out this is basically unless we find a really good ranking.
+    max_find_pairs = 999999 # The best k pairs from the ranked pair search are sent to the trading loop, found out this is basically useless unless we find a really good ranking.
 
     #############################
     #-----backtest parameters---#

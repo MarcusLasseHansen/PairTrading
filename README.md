@@ -12,8 +12,10 @@ Every 21 days all pairs of tickers with a mean daily dollar volume of at least $
 - Ranking all passed pairs by ascending sum of squared deviations between their normalised adjusted prices.
 - The trading signal is a z-score calculated from the pair's spread calculated with a rolling OLS from the last
   504 trading days. The spread is standerdized with the spread's 504 day rolling mean and standard deviation lagged one day.
-- A trade is entered at |z| >= 2, and exited at a zero-crossing. Any position open after 126 trading days is closed.
+- A trade is entered at |z| >= 2 where the beta and alpha for constructing the spread are frozen, and exited at a zero-crossing.
+  Any position open after 126 trading days is closed.
 - At most three pairs can be held at once.
+The settings for this model can be found in presets/baseline.py
 
 Cost model:
 Many papers cite costs as the deciding factor of their models profitability. Thus, I focused on implementing a
@@ -22,7 +24,7 @@ realistic cost model for the backtest.
 **Kalman versus rolling OLS in practice**
 Strategy and math:
 To adapt the baseline strategy to a Kalman filter we simply calculate the spread with the beta and alpha from the
-filter instead of a rolling OLS.
+filter instead of a rolling OLS. The implementation follows Palomar [2]
 
 Methodology:
 
