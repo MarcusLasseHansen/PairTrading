@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-import sys
+import matplotlib.pyplot as plt
 from dataclasses import dataclass
 from statsmodels.api import OLS, add_constant
 
@@ -10,7 +10,7 @@ def sharpe_ratio(port_return, annual_riskfree_rate):
     return (252**0.5) * excess_ret.mean() / excess_ret.std(ddof=1)
 
 @dataclass
-class position:
+class Position:
     long_shares: int
     short_shares: int
     long_ticker: str
@@ -130,15 +130,18 @@ class TradeLog:
             trades="count", winrate=lambda s: (s > 0.0).mean(), avg_pnl="mean")
 
 class portfolio:
-    def __init__(self, dates, benchmark_rates, settings):
+    def __init__(self, dates, benchmark_rates, risk_free_rates, benchmark_prices, settings):
         self.cash = settings.initial_capital
         self.initial_capital = settings.initial_capital
         self.positions = {}
         self.trading_dates = pd.DatetimeIndex(dates)
         self.blocked_pairs = set()
+        self.last_exit_signal_date = {}
         self.max_open_trades = settings.max_pairs
         self.settings = settings
         self.get_bucket = {ticker: bucket for bucket, tickers in settings.tickers.items() for ticker in tickers}
+        self.risk_free_rates = risk_free_rates
+        self.benchmark_prices = benchmark_prices
 
         #Backtest accuracy settings
         self.accrue_interest = settings.accrue_interest #Do we earn interest on uninvested money
@@ -236,9 +239,10 @@ class portfolio:
                       entry_standard_deviation,
                       entry_mean_spread,
                       entry_z_score):
-        if self.settings.hl_filter or self.settings.time_stoploss:
+        if self.settings.hl_filter or self.settings.halflife_time_stoploss:
             if not np.isfinite(half_life) or half_life <= 0:
                 print("Invalid half-life passed", pair, signal_date, signal)
+                return
         if self.max_open_trades > len(self.positions):
             value_of_trade = min(
                 self.equity(last_close) * self.settings.gross_leverage / self.max_open_trades,
@@ -268,7 +272,7 @@ class portfolio:
             if self.pay_spread:
                 self.cash -= entry_spread
 
-            self.positions[pair] = position(
+            self.positions[pair] = Position(
                 long_shares=stocks_long, short_shares=stocks_short,
                 long_ticker=long_ticker, short_ticker=short_ticker,
                 entry_signal_date=signal_date, entry_fill_date=fill_date,
@@ -283,6 +287,7 @@ class portfolio:
 
     def close_position(self, pair, fill_price, signal_date, fill_date, reason="reversion", exit_z=np.nan):
         pos = self.positions.pop(pair)
+        self.last_exit_signal_date[pair] = signal_date
 
         long_px = fill_price[pos.long_ticker]
         short_px = fill_price[pos.short_ticker]
@@ -321,11 +326,13 @@ class portfolio:
             entry_z_score = pos.entry_z_score
         ))
 
-    def deployed_cash_returns(self):
-        gross = self.gross_dollars_curve
-        base = gross.shift(1).where(gross.shift(1) > 0, gross)
-        mask = base > 0
-        return (self.equity_no_int_curve.diff()[mask] / base[mask]).dropna()
+    def return_on_gross(self):
+        gross = self.gross_dollars_curve.dropna()
+        pnl = self.equity_no_int_curve.dropna().iloc[-1] - self.initial_capital
+        years = len(gross) / 252
+        if years == 0 or gross.mean() <= 0:
+            return np.nan
+        return pnl / gross.mean() / years
 
     def unrealized_value(self, prices):
         value = 0.0
@@ -407,7 +414,7 @@ class portfolio:
         equity = self.equity(prices)
         return (long_val + short_val) / equity, (long_val - short_val) / equity
 
-    def print_metrics(self, interest, risk_free_rate, benchmark_prices):
+    def print_metrics(self, interest):
         g, n = self.gross_exposure_curve.dropna(), self.net_exposure_curve.dropna()
         trades = self.trade_log
         held = trades.holding_periods()
@@ -420,32 +427,30 @@ class portfolio:
         print("Winrate (after fees + borrow):", trades.winrate("net"))
         print("Profit factor (after fees + borrow):", trades.profit_factor("net"))
         print("Avg pnl per trade (after fees + borrow):", trades.pnl("net").mean())
+        print("Amount of trades making up 50% of profits:", 1+next(top[0] for top in enumerate([sum(sorted(trades.pnl("net"),reverse=True)[i] for i in range(1+indx)) for indx in range(len(trades.pnl("net")))]) if top[1] >= sum(pnl for pnl in trades.pnl("net") if pnl > 0) * 0.50))
         print("Total fees:", trades.total_fees())
         print("Total borrow cost:", trades.total_borrow_cost())
         print("Average holding period (trading days):", held.mean())
         print("Max and min holding period (trading days):", held.max(), held.min())
+        print("CAGR:", (self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1)
         print("Max Drawdown: " + str(self.max_drawdown) + "%")
         print("Avg gross exposure:", g.mean())
         print("Max gross exposure:", g.max())
         print("Avg net exposure:", n.mean())
         print("Avg gross deployed:", gross.mean())
-        print("Strategy P&L excluding interest ($):", strategy_pnl)
+        print("Strategy P&L excluding interest:", strategy_pnl)
         if years > 0:
-            print("Annual return on total equity, no interest:", strategy_pnl / self.initial_capital / years)
-            if gross.mean() > 0:
-                print("Annual return on avg gross deployed, no interest:", strategy_pnl / gross.mean() / years)
-        if len(self.deployed_cash_returns()) > 1:
-            print("Yearly mean return on deployed capital:", 252 * self.deployed_cash_returns().mean())
-            print("Yearly vol on deployed capital:", np.sqrt(252) * self.deployed_cash_returns().std(ddof=1))
-            print("Sharpe deployed capital (days in market):", sharpe_ratio(self.deployed_cash_returns(), 0))
-        print("Time in market:", (g > 0).mean())
-        print("Cash consistency:", str(self.cash_consistency() * 100) + "%")
+            print("Yearly return on total equity, no interest:", strategy_pnl / self.initial_capital / years)
+            print("Yearly return on avg gross deployed, no interest:",self.return_on_gross())
         if interest:
-            print("Sharpe ratio:", sharpe_ratio(self.equity_curve.pct_change(),risk_free_rate))
+            print("Sharpe ratio:", sharpe_ratio(self.equity_curve.pct_change(),self.risk_free_rates))
         else:
             print("Sharpe ratio:", sharpe_ratio(self.equity_curve.pct_change(),0))
         print("Sharpe ratio excluding interest:", sharpe_ratio(self.equity_no_int_curve.pct_change(),0))
-        self.alpha_beta(risk_free_rate, benchmark_prices)
+        print("Time in market:", (g > 0).mean())
+        print("Cash consistency:", str(self.cash_consistency() * 100) + "%")
+        print("Calmar ratio:", ((self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1)*100/self.max_drawdown)
+        self.alpha_beta()
 
     def record_metrics(self,date,price):
         self.update_max_drawdown(price)
@@ -465,14 +470,15 @@ class portfolio:
     def stop_loss(self, signal_date, check_price, fill_date, fill_price, dates, z_scores, signal_close_data):
         stopped = []
         now = dates.get_loc(signal_date)
-        if self.settings.time_stoploss:
+        if self.settings.halflife_time_stoploss:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
-                if now - dates.get_loc(pos.entry_signal_date) > self.settings.max_holding_time * pos.half_life:
+                if now - dates.get_loc(pos.entry_signal_date) > self.settings.max_halflife_time * pos.half_life:
                     exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
                     self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="time_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
+
         if self.settings.abs_time_stoploss:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
@@ -481,6 +487,7 @@ class portfolio:
                     self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="abs_time_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
+
         if self.settings.disaster_stoploss:
             for (ticker_x,ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
@@ -496,6 +503,7 @@ class portfolio:
                     self.close_position(pair, fill_price, signal_date, fill_date, reason="disaster_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
+
         if self.settings.divergence_stop_loss:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
@@ -505,6 +513,7 @@ class portfolio:
                     self.close_position(pair, fill_price, signal_date, fill_date, reason="divergence_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
+
         return stopped
 
     def rebalance(self, fill_price, hedge_ratios):
@@ -549,18 +558,44 @@ class portfolio:
             pos.entry_spread += spread
             pos.short_shares = target_short
 
-    def alpha_beta(self, risk_free_rate, benchmark_prices):
-        daily_rf = (1 + risk_free_rate) ** (1 / 252) - 1
-        curves = {"": self.equity_curve.pct_change() - (daily_rf if self.accrue_interest else 0.0)}
-        if self.interest:
-            curves[" no interest"] = self.equity_no_int_curve.pct_change()
-        ticker_width = max(len(t + suffix) for t in benchmark_prices.columns for suffix,_ in curves.items())
-        for ticker in benchmark_prices.columns:
-            bench_excess = benchmark_prices[ticker].pct_change() - (daily_rf if self.accrue_interest else 0.0)
-            for suffix, port_excess in curves.items():
-                temp_data = pd.concat([port_excess, bench_excess], axis=1, keys=["port", "bench"]).dropna()
+    def alpha_beta(self):
+        daily_rf = (1 + self.risk_free_rates) ** (1 / 252) - 1
+        curves = {"": (self.equity_curve.pct_change(), daily_rf if self.accrue_interest else 0.0)}
+        if self.accrue_interest:
+            curves[" no interest"] = (self.equity_no_int_curve.pct_change(), 0.0)
+        ticker_width = max(len(t + suffix) for t in self.benchmark_prices.columns for suffix in curves)
+        for ticker in self.benchmark_prices.columns:
+            bench_ret = self.benchmark_prices[ticker].pct_change()
+            for suffix, (port_ret, rf) in curves.items():
+                temp_data = pd.concat([port_ret - rf, bench_ret - rf], axis=1, keys=["port", "bench"]).dropna()
                 size = len(temp_data)
                 lags = int(4 * (size / 100) ** (2 / 9)) # Newey & Wests standard general rule
                 # We use HAC as we expect periods of different volitility to produce uneven residuals -> Heteroskedasticity
                 fit = OLS(temp_data["port"], add_constant(temp_data["bench"])).fit(cov_type="HAC", cov_kwds={"maxlags": lags})
                 print(f'{ticker+suffix:<{ticker_width}}: alpha: {252 * fit.params["const"]: .5f} alpha_t: {fit.tvalues["const"]: .5f} beta: {fit.params["bench"]: .5f} beta_t: {fit.tvalues["bench"]: .5f} r2: {fit.rsquared: .5f} n: {size}')
+
+    def plot(self):
+        fig, ax = plt.subplots()
+        ax.set_title("Equity curve")
+        ax.minorticks_on()
+        ax.grid(which="major", axis="both", linewidth=0.8, alpha=0.7)
+        ax.grid(which="minor", axis="both", linewidth=0.5, alpha=0.3)
+        ax.plot(self.equity_no_int_curve, label = "Strategy")
+        ax.axhline(y=self.settings.initial_capital, color='r')
+        ax.legend()
+        plt.show()
+        plt.close(fig)
+
+        daily_risk_free = (1 + self.risk_free_rates) ** (1 / 252) - 1
+        rf_curve = self.initial_capital * (1 + daily_risk_free.shift(1, fill_value=0)).cumprod()
+        daily_benchmark = (1 + self.benchmark_rates) ** (1 / 252) - 1
+        fig, ax = plt.subplots()
+        ax.set_title("Equity curve")
+        ax.minorticks_on()
+        ax.grid(which="major", axis="both", linewidth=0.8, alpha=0.7)
+        ax.grid(which="minor", axis="both", linewidth=0.5, alpha=0.3)
+        ax.plot(self.equity_curve, label = "Strategy")
+        ax.plot(rf_curve, label = "Risk free rate")
+        ax.legend()
+        plt.show()
+        plt.close(fig)

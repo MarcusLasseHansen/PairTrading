@@ -1,11 +1,14 @@
 import pandas as pd
 import numpy as np
-import sys
+from joblib import Memory
+
+memory = Memory("./cache", verbose=0)
 
 ##TODO fix all docstrings, they're all out of date
 
+@memory.cache
 def get_trade_data( close_data,
-                    tickers,
+                    tickers_frozenset,
                     train_time=125,
                     backtest_type="kalman_basic",
                     z_score_method = "spread",
@@ -20,6 +23,8 @@ def get_trade_data( close_data,
     ----------
        close_data : pandas.DataFrame
           Aligned close prices, one column per ticker.
+       tickers_frozenset : Frozenset
+          Basically a hashable version of a dictionary
        train_time : int, default 125
           Look-back window, in rows, for the rolling mean and standard
           deviation used to turn the spread into a z-score. Only used by
@@ -46,7 +51,7 @@ def get_trade_data( close_data,
           z-scores, hedge ratios and spreads. Each is indexed like
           close_data_y), rows inside the init period are NaNs.
     """
-
+    tickers = dict(tickers_frozenset)
     if backtest_type == "kalman_basic":  #baseline kalman
         result = []
         for bucket in tickers.values():
@@ -59,8 +64,7 @@ def get_trade_data( close_data,
     elif backtest_type == "rolling_ols":  #standard z-score generation strategy
         return rolling_ols(close_data, train_time, init_time)
     else:
-        print("gen_signals backtest_type not appropriately defined")
-        sys.exit()
+        raise Exception("gen_signals backtest_type not appropriately defined")
 
 def define_filter_variables(filter_type, init_time, a, y1, y2):
     ols_time = init_time
@@ -210,9 +214,7 @@ def kalman_filter(filter_type, z_score_method, close_data, init_time, a):
         spread_stds = spreads.rolling(init_time).std().shift(1)
         z_scores = (spreads - spread_means) / spread_stds
     else:
-        import sys
-        print(f"Not properly picked z_score calculation method for kalman filter: {z_score_method}")
-        sys.exit()
+        raise Exception(f"Not properly picked z_score calculation method for kalman filter: {z_score_method}")
 
     #remove warmup signals (we don't want to trade them)
     for df in (z_scores, spreads, alphas, spread_means, spread_stds):
@@ -266,7 +268,7 @@ def rolling_ols(close_data, z_score_window, ols_window):
     betas = pd.DataFrame(betas, index=close_data.index, columns=cols)
     alphas = pd.DataFrame(alphas, index=close_data.index, columns=cols)
     spreads = pd.DataFrame(spreads, index=close_data.index, columns=cols)
-    spread_means = spreads.rolling(z_score_window).mean()
-    spread_stds = spreads.rolling(z_score_window).std()
+    spread_means = spreads.rolling(z_score_window).mean().shift(1)
+    spread_stds = spreads.rolling(z_score_window).std().shift(1)
     z_scores = (spreads - spread_means) / spread_stds
     return z_scores, betas, spreads, alphas, spread_means, spread_stds

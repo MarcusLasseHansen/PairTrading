@@ -1,12 +1,16 @@
 import pandas as pd
 import numpy as np
 import warnings
+from joblib import Memory
 from statsmodels.tsa.stattools import adfuller, kpss
 from statsmodels.tools.sm_exceptions import InterpolationWarning
 
 #supress warning about data being very strongly non-stationary or stationary
 warnings.filterwarnings("ignore", category=InterpolationWarning)
 
+memory = Memory("./cache", verbose=0)
+
+@memory.cache
 def check_integration_order(ticker_data):
     """
     Statisitically check the integration order of ticker universe.
@@ -44,18 +48,22 @@ def check_integration_order(ticker_data):
             temp_res["adf_series"] = adfuller( series
                                              , regression="ct"
                                              , autolag="AIC"
+                                             , result_object=False
                                              ) [1] < 0.05
             temp_res["kpss_series"] = kpss( series
                                           , regression="ct"
                                           , nlags="auto"
+                                          , result_object=False
                                           ) [1] < 0.05
             temp_res["adf_diff"] = adfuller( diff_series
                                            , regression="c"
                                            , autolag="AIC"
+                                           , result_object=False
                                             ) [1] < 0.05
             temp_res["kpss_diff"] = kpss( diff_series
                                         , regression="c"
                                         , nlags="auto"
+                                        , result_object=False
                                         ) [1] < 0.05
         results.append(temp_res)
     results = pd.DataFrame(results).set_index("ticker")

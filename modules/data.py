@@ -1,6 +1,4 @@
 import yfinance as yf
-import sys
-from datetime import datetime
 import os
 import io
 import pandas as pd
@@ -25,9 +23,7 @@ def download_data(settings):
     """
     if not os.path.isdir("data"):
         if os.path.isfile("data"):
-            print("expected path ./data/ is a file, unable to proceed")
-            import sys
-            sys.exit()
+            raise Exception("expected path ./data/ is a file, unable to proceed")
         print("creating directory ./data/")
         os.mkdir("data")
     if os.path.isfile("data/data.csv"): return
@@ -60,9 +56,7 @@ def get_data():
           daily price at open, and daily volume data respectively.
     """
     if not os.path.isfile("data/data.csv"):
-        print("\nAttempted to import data/data.csv, it is not a file")
-        import sys
-        sys.exit()
+        raise Exception("\nAttempted to import data/data.csv, it is not a file")
     temp_data = pd.read_csv("data/data.csv",header=[0, 1], index_col=0, parse_dates=True)
     close_data = temp_data["Close"]
     open_data = temp_data["Open"]
@@ -89,13 +83,12 @@ def download_rates(settings):
     #DGS3MO FRED series for 3-month T-bill (what i use as risk free rate)
     for name in ["DFF", "DGS3MO"]:
         try:
-            req = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv?id={}".format(name))#, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+            req = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv?id={}".format(name), timeout=30)#, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
             req.raise_for_status()
             temp_dat = pd.read_csv(io.StringIO(req.text), index_col=0, parse_dates=True, na_values=".")
             rates[name] = pd.to_numeric(temp_dat.iloc[:, 0])
         except (requests.RequestException, ValueError, IndexError) as error:
-            print("Download rates failed:", error)
-            sys.exit()
+            raise Exception("Download rates failed:", error)
     pd.DataFrame(rates).loc[settings.start_date:settings.end_date].to_csv("data/rates.csv")
 
 def get_rates(dates, settings):
@@ -113,14 +106,13 @@ def get_rates(dates, settings):
     Returns
     ----------
        tuple(Pandas.Series, Pandas.Series)
-          The benchmark rate on every calendar day
+          The benchmark rate on every calendar dayx
     """
     rates = pd.read_csv("data/rates.csv", index_col=0, parse_dates=True) / 100
     for name in ["DFF", "DGS3MO"]:
         published = rates[name].dropna()
         if published.index[0] > dates[0] or published.index[-1] < dates[-1] - pd.Timedelta(days=7):
-            print(f"data/rates.csv has {name} from {published.index[0].date()} to {published.index[-1].date()}, the backtest has dates from {dates[0].date()} to {dates[-1].date()}.")
-            sys.exit()
+            raise Exception(f"data/rates.csv has {name} from {published.index[0].date()} to {published.index[-1].date()}, the backtest has dates from {dates[0].date()} to {dates[-1].date()}.")
 
     days = pd.date_range(dates[0], dates[-1])
     rates = rates.reindex(rates.index.union(days)).ffill().reindex(days)

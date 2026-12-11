@@ -1,43 +1,29 @@
 import pandas as pd
 import numpy as np
-import sys
 from scipy.stats import linregress
 from .half_life import calc_half_life
 from .integration_order import check_integration_order
 from .cointegration import calc_coint, significant_pairs
 
-# Source - https://stackoverflow.com/a/67184954
-# Posted by Sergey Bushmanov, modified by community. See post 'Timeline' for change history
-# Retrieved 2026-11-04, License - CC BY-SA 4.0
-# I've changed it a bit, but it seems wrong the remove the above citation
-def hurst(p, l):
-    """
-    Arguments:
-        p: ndarray -- the log-price series to be tested
-        l: list of integers or an integer -- lag(s) to test for mean reversion
-    Returns:
-        Hurst exponent
-    """
-    if isinstance(l, int):
-        lags = [1, l]
-    else:
-        lags = l
-    assert lags[-1] >=2, "Lag in prices must be greater or equal 2"
-    var = [np.var(p[l:] - p[:-l]) for l in lags]
-    hr = linregress(np.log(lags), np.log(var))[0] / 2
-    return hr
+def hurst(series, lags, q=1):
+    lags = np.unique(np.geomspace(1, lags, 20).round().astype(int))
+    x = np.asarray(series, dtype=float)
+    x = x[np.isfinite(x)]
+    if len(x) <= 2 * lags[-1]:
+        return np.nan
+    var = np.array([np.mean(np.abs(x[k:] - x[:-k])**q) for k in lags])
+    if np.any(var <= 0):
+        return np.nan
+    return linregress(np.log(lags), np.log(var)).slope / q
 
 def _validate_settings(settings):
     ranking = settings.pair_ranking
-    if ranking not in {"min_spread_movement", "pvalue", "zero_crossings", "hurst_exp", "expt_profit"}:
-        print(f"unknown pair_ranking {ranking}")
-        sys.exit()
+    if ranking not in {"min_spread_movement", "pvalue", "zero_crossings", "hurst_exp", "expt_profit", "ssd"}:
+        raise Exception(f"unknown pair_ranking {ranking}")
     if ranking == "pvalue" and not settings.coint:
-        print("pvalue ranking requires coint to be enabled")
-        sys.exit()
-    if ranking == "min_spread_movement" and not (settings.hl_filter or settings.time_stoploss):
-        print("min_spread_movement ranking needs half-lives. Enable hl_filter or time_stoploss")
-        sys.exit()
+        raise Exception("pvalue ranking requires coint to be enabled")
+    if ranking == "min_spread_movement" and not (settings.hl_filter or settings.halflife_time_stoploss):
+        raise Exception("min_spread_movement ranking needs half-lives. Enable hl_filter or time_stoploss")
 
 def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_scores, hedge_ratios):
     _validate_settings(settings)
@@ -54,15 +40,14 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
     get_bucket = {ticker: bucket for bucket, tickers in settings.tickers.items() for ticker in tickers}
     pairs_to_trade = [(x, y) for x, y in pairs_to_trade if get_bucket[x] == get_bucket[y]]
 
-    #3./4. cointegration and correlation
-    if settings.ret_corr:
-        ret_corr_df = close_data.diff().corr()
-        pairs_to_trade = [(x,y) for x,y in pairs_to_trade if abs(ret_corr_df.at[x,y]) > settings.min_corr]
-    if settings.px_corr:
-        px_corr_df = close_data.corr()
-        pairs_to_trade = [(x,y) for x,y in pairs_to_trade if abs(px_corr_df.at[x,y]) > settings.min_corr]
+    # 3. Cointegration filter
+    #The hl filter is not used before coint on purpose, it measures the same mean reversion
+    #as the test. Thus, applying it as a mask would break the FDR (pvals become skewed)
+    if settings.coint:
+        coint_df = calc_coint(close_data, settings.coint_method, settings.johan_coint_alpha, pairs_to_trade, settings.num_threads)
+        pairs_to_trade = significant_pairs(coint_df, settings)
 
-    # 5. Stability filter
+    # 4. Stability filter
     if settings.hedge_ratio_stability_filter and pairs_to_trade:
         stability_scores = {(ticker_x, ticker_y): hedge_ratios[(ticker_x, ticker_y)].std() / abs(hedge_ratios[(ticker_x, ticker_y)].mean()) for ticker_x, ticker_y in pairs_to_trade}
         stability_limit = np.quantile(list(stability_scores.values()), settings.hedge_ratio_stable_quantile)
@@ -71,11 +56,14 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
         movement_limit = np.quantile(list(movement_scores.values()), settings.hedge_ratio_moving_quantile)
         pairs_to_trade = [pair for pair in pairs_to_trade if movement_scores[pair] <= movement_limit]
 
-    #The hl filter is not used before coint on purpose, it measures the same mean reversion
-    #as the test. Thus, applying it as a mask would break the FDR (pvals become skewed)
-    if settings.coint:
-        coint_df = calc_coint(close_data, settings, pairs_to_trade)
-        pairs_to_trade = significant_pairs(coint_df, settings)
+    # 5. correlation
+    if settings.ret_corr:
+        ret_corr_df = close_data.diff().corr()
+        pairs_to_trade = [(x,y) for x,y in pairs_to_trade if ret_corr_df.at[x,y] > settings.min_corr]
+    if settings.px_corr:
+        px_corr_df = close_data.corr()
+        pairs_to_trade = [(x,y) for x,y in pairs_to_trade if px_corr_df.at[x,y] > settings.min_corr]
+
 
     # 6. Similar size
     if settings.near_size_filter:
@@ -92,30 +80,35 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
             pairs_to_trade = [(ticker_x,ticker_y) for ticker_x,ticker_y in pairs_to_trade if hurst_df.at[ticker_x,ticker_y] < settings.hurst_limit]
 
     # 8. Half-life
-    if settings.hl_filter or settings.time_stoploss:
+    if settings.hl_filter or settings.halflife_time_stoploss:
         hl_df = calc_half_life(close_data, spreads, pairs_to_trade)
         valid_hl = (hl_df >= settings.min_half_life) & (hl_df <= settings.max_half_life)
 
     # 9. Ranking
     results = {}
-    sort_way = False if settings.pair_ranking in ("min_spread_movement","pvalue","hurst_exp") else True #Horrible fix, but works for now, should probably rewrite
+    sort_way = False if settings.pair_ranking in ("min_spread_movement","pvalue","hurst_exp", "ssd") else True #works for now, should probably rewrite
     for ticker_x, ticker_y in pairs_to_trade:
         if settings.hl_filter and not valid_hl.at[ticker_x,ticker_y]:
             continue
-        elif settings.time_stoploss and (hl_df.at[ticker_x,ticker_y] == 0 or pd.isna(hl_df.at[ticker_x,ticker_y])):
+        elif settings.halflife_time_stoploss and (hl_df.at[ticker_x,ticker_y] == 0 or pd.isna(hl_df.at[ticker_x,ticker_y])):
             continue
 
         if settings.pair_ranking == "min_spread_movement": ## prioritises stable pairs, however this is the opposite of what we want for profit -> losses outweigh constant small gains
             results[(ticker_x,ticker_y)] = spreads[(ticker_x, ticker_y)].std() / hl_df.at[ticker_x,ticker_y]
 
-        elif settings.pair_ranking == "pvalue": ## More cointegrated is more good? Not how stats works generally, pretty shit, but a baseline
+        elif settings.pair_ranking == "ssd":
+            px = close_data_raw[[ticker_x, ticker_y]]
+            norm = px / px.iloc[0]
+            results[(ticker_x, ticker_y)] = float(((norm[ticker_x] - norm[ticker_y])**2).sum())
+
+        elif settings.pair_ranking == "pvalue": ## More cointegrated is more good? Not how stats works generally, but it serves as an easy baseline
             results[(ticker_x,ticker_y)] = coint_df.at[ticker_x,ticker_y]
             if settings.coint_method == "johan": #Stronger cointegration first
                 sort_way = True
 
-        elif settings.pair_ranking == "zero_crossings": ## Almost does nothing for now
-            my_array = spreads[(ticker_x,ticker_y)]
-            zero_crossings = zero_crossings = (my_array * my_array.shift(1) < 0).sum()
+        elif settings.pair_ranking == "zero_crossings":
+            demeaned = spreads[(ticker_x,ticker_y)] - spreads[(ticker_x,ticker_y)].mean()
+            zero_crossings = (demeaned * demeaned.shift(1) < 0).sum()
             if zero_crossings > settings.zero_crossings_min:
                 results[(ticker_x,ticker_y)] = zero_crossings
 
@@ -140,7 +133,7 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
             if profit > 0:
                 results[(ticker_x, ticker_y)] = profit
 
-    if settings.hl_filter or settings.time_stoploss:
+    if settings.hl_filter or settings.halflife_time_stoploss:
         return {pair: float(hl_df.at[pair]) for pair in sorted(results, key=results.get, reverse=sort_way)[:settings.max_find_pairs]}
     else:
         return {pair: 0.0 for pair in sorted(results, key=results.get, reverse=sort_way)[:settings.max_find_pairs]}
