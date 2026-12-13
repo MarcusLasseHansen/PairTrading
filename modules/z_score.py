@@ -264,7 +264,7 @@ def rolling_ols(close_data, z_score_window, ols_window):
     betas = pd.DataFrame(betas, index=close_data.index, columns=cols)
     alphas = pd.DataFrame(alphas, index=close_data.index, columns=cols)
     spreads = pd.DataFrame(spreads, index=close_data.index, columns=cols)
-    spread_means = spreads.rolling(z_score_window).mean().shift(1)
-    spread_stds = spreads.rolling(z_score_window).std().shift(1)
+    spread_means = spreads.rolling(z_score_window).mean()
+    spread_stds = spreads.rolling(z_score_window).std()
     z_scores = (spreads - spread_means) / spread_stds
     return z_scores, betas, spreads, alphas, spread_means, spread_stds

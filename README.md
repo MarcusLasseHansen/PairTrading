@@ -11,7 +11,7 @@ Every 21 days all pairs of tickers with a mean daily dollar volume of at least $
 - First an Engle-Granger cointegration test passing at a p-value of 0.05.
 - Ranking all passed pairs by ascending sum of squared deviations between their normalised adjusted prices.
 - The trading signal is a z-score calculated from the pair's spread calculated with a rolling OLS from the last
-  504 trading days. The spread is standerdized with the spread's 504 day rolling mean and standard deviation lagged one day.
+  504 trading days. The spread is standerdized with the spread's 504 day rolling mean and standard deviation.
 - A trade is entered at |z| >= 2 where the beta and alpha for constructing the spread are frozen, and exited at a zero-crossing.
   Any position open after 126 trading days is closed.
 - At most three pairs can be held at once.
@@ -96,15 +96,65 @@ entry, which Palomar does not do.
   this setting shows many closed trades due to |z| crossing 0, while still having a negative PnL. This model driven
   reversion also acted as an inbuilt time-based stop-loss, to account for removing this, we still run the 126 day
   time-based stop-loss.
+See preset/kalman_baseline.py for settings
 
 Limitation: It should be noted that the cointegration calculation still runs through the statsmodels python library.
             This results in it using a linear regression to construct the spread in which it decides cointegration.
             I have chosen to keep it like this, due to my suspecion that the kalman filter will make many non-cointegrated
-            pairs, look cointegrated.
+            pairs look cointegrated.
 
 Results and discussion:
+- Initial in-sample baseline vs kalman
+We first test the naive baseline calculations in the in-sample (2008-01-02 to 2023-12-29) universe:
+*Indsæt kalman_baseline_comparison.png*
+Here we see that the naive rolling ols strategy with cointegration is beaten by a signficant margin
+by the kalman filter. The kalman filter strategy produce large equity spikes around 2020 and 2023
+which is attributed to the high volitility from covid-19 (2020) and the American banking crisis of 2023;
+the rolling OLS failes to capture these. Generally the Kalman filter boasts a positive alpha, and the rolling OLS a negative one, however both with a very low
+t-score (t = ~0.4-1). The difference in model result might not come from the model istelf, but rather it could stem from the
+different speeds of adapatability since the choice of a was not made to match the init_time of the rolling ols.
+For settings: presets/kalman_comparsion.py
+- Sensitivity analysis
+To determine if the difference in method choice comes from the set parameters being lucky in the in-sample test, we use a gridsearch
+over parameters. The parameters i theorize to mainly influence the adaptability of the spread is a for the kalman filter, and
+init_time for the rolling_OLS method. Just looking at these parameters we would measure the model's ability to come out on top at
+the baseline z-score and baseline stop_loss. Doing a pairwise gridsearch over these using the (non-deflated) sharpe ratio as a metric results in:
+**Insert picture of settings heatmap
+We expect overfitted parameters to show up as "spikes", whereas robust parameters choices show up as flat plateus.
+From the heatmap it is evident that a very low z-score has a decicively negative impact on the sharpe ratio, we pick it at 2.0.
+Outside of that we must accept that the results are very noisy as the amount of trades made are very low. Still i will try interpreting the
+data best i can. A timestop at 150 seems to be a good choice in the Kalman Filter, the rolling OLS has no immidately obvious good choice.
+The hyperparameter a does well at both 3.66e-5 and 6.61e-4, after testing both the settings it is found that kalman with a=3.66e-5 breaks a bit above even consistently, however with very large drops.
+It is hard to say anything about the init_time parameter for the rolling ols as it is mostly losing, however 754 is mostly flat in both regions.
+Thus we find new baseline settings in the settings:
+a = 6.61e-4, init_time = 756, time_stop = 150, z_score_entry_threshold = 2.0
+Generally from the heatmap it is evident that the kalman model does better than the rolling OLS baseline.
+For recreation of the heatmap data see presets/kalman_first_param_scan.py
 
-Sensitivity analysis
+This results in the following in-sample performance:
+**Insert picture from the robustness optimized parameters
+Here it is evident that while rolling OLS effectively breaks even, it has a decreased variance in accordance with our chosen
+settings being from a robustness analysis with the sharpe ratio as the metrics. Moreover, it is evident that the Kalman filter strategy
+is still outpacing the riskfree rate steadily.
+
+For recreation of the robust run see presets/kalman_robust_comparison.py
+
+These settings are now frozen before we do an out of sample test on 2024 to 2026-12-10.
+
+**Out of sample**
+**Indsæt billede**
+Out of sample, both methods performed in accordance with their in-sample results. The Kalman strategy earned a small
+excess return over the risk free rate, and rolling OLS did not. The survivorship-biased universe means even Kalman's small edge
+is likely overstated. The evidence favours Kalman, however it doesn't show that it makes pairs trading clearly profitable.
+It should be noted that as the backtest nears current time (2026-12-13) the suvivorship bias in the banks is less pronounced.
+
+For recreation of the OOS run see presets/kalman_oos.py
+
+
+
+
+
+
 
 Baseline backtest:
 May be recreated with python main.py

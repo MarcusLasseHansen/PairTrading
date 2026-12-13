@@ -89,7 +89,7 @@ class Settings:
     def zero_crossings_min(self, value):
         self._zero_crossings_min = value
 
-    max_find_pairs = 999999 # The best k pairs from the ranked pair search are sent to the trading loop, found out this is basically useless unless we find a really good ranking.
+    max_find_pairs = 999999 # The best k pairs from the ranked pair search are sent to the trading loop, found out this is basically useless unless we find a really good ranking method.
 
     #############################
     #-----backtest parameters---#

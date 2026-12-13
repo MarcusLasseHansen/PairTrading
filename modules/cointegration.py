@@ -9,7 +9,6 @@ import warnings
 memory = Memory("./cache", verbose=0)
 
 #for parrallelization
-@memory.cache
 def _coint_pair(x, y, method, johan_alpha):
     if method == "eg":
         return coint(x, y)[1]

@@ -4,13 +4,13 @@ class Settings:
     # possible types of calculations
     # "ablation", "sensitivty", "backtest"
     # for an ablation table, sensitivity analysis, and backtest
-    calculation_type = "backtest"
+    calculation_type = "kalman_comparison"
     num_threads = -1 # number of cpu threads to use for cointegration calculations, -1 for all of them
     #############################
     #------z_score parameters---#
     #############################
-    init_time =  504 #How long the rolling_OLS look-back window runs, for kalman it is the how long the filter is allowed to "warm up" before it starts outputting z-scores
-    _train_time = None
+    init_time = 756 #How long the rolling_OLS look-back window runs, for kalman it is the how long the filter is allowed to "warm up" before it starts outputting z-scores
+    _train_time = 504
     @property
     def train_time(self):
         #look-back window in rows for the rolling window used in z-score standardization in rolling_OLS
@@ -20,13 +20,13 @@ class Settings:
         self._train_time = value
     method = "Kalman" # "Kalman" or "rolling_OLS"
     kalman_z_score_method = "spread" # innovation or spread (spread is palomar, innovation decides based on innovation error compared to signal)
-    kalman_a = 5e-5 # Kalman hyperparameter, 5e-5 used by palomar
+    kalman_a = 6.61e-4 # Kalman hyperparameter, 5e-5 used by palomar
     freeze_at_trade = True # Should we freeze the spread we're tracking at the trade? I.e. freeze beta, alpha and so on?
     #############################
     #--pairfinding parameters---#
     #############################
     retest_time = 21 #How often we attempt to find pairs to trade
-    _pair_find_period = None
+    _pair_find_period = 504
     @property
     def pair_find_period(self):
         #The size of the rolling window in which we attempt to find pairs to trade
@@ -35,6 +35,15 @@ class Settings:
     @pair_find_period.setter
     def pair_find_period(self, value):
         self._pair_find_period = value
+    _start_time = 756+504
+    @property
+    def start_time(self):
+        #The size of the rolling window in which we attempt to find pairs to trade
+        return self.init_time if self._start_time is None else self._start_time
+
+    @start_time.setter
+    def start_time(self, value):
+        self._start_time = value
     max_pairs = 3 #How many pairs we can trade at a time
     z_score_threshold = 2.0 #z-score threshold before we attempt trading
     z_score_exit = 0.0 #at what z-score do we exit a pair
@@ -100,7 +109,7 @@ class Settings:
     disaster_stoploss = False #enables disaster stoploss
     max_disaster = 0.2 # how much of our capital used for the pair trade we can lose before stopping the trade (0.5=50%).
     abs_time_stoploss = True #enables setting below
-    abs_time_max_days = 126 # number of days we maximally hold a pair before giving up
+    abs_time_max_days = 150 # number of days we maximally hold a pair before giving up
     # Note the below setting uses halflives, however it does not check their reasonablitity. This setting should probably only be used with the halflife filter
     halflife_time_stoploss = False # enables setting below
     max_halflife_time = 6 # stop after k times the estimated half-life of the pair
@@ -118,8 +127,8 @@ class Settings:
     #############################
     #-----data parameters-------#
     #############################
-    start_date = "2008-01-01"
-    end_date = "2024-01-01"
+    start_date = "2019-01-02" #2024-starting time
+    end_date = "2026-12-10"
     benchmark_tickers = ["SPY", "KBE", "KRE"] #For alpha/beta
 
     __tickers = {
