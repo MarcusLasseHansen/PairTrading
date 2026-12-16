@@ -4,7 +4,7 @@ class Settings:
     # possible types of calculations
     # "ablation", "sensitivty", "backtest"
     # for an ablation table, sensitivity analysis, and backtest
-    calculation_type = "kalman_comparison"
+    calculation_type = "backtest"
     num_threads = -1 # number of cpu threads to use for cointegration calculations, -1 for all of them
     #############################
     #------z_score parameters---#
@@ -18,7 +18,7 @@ class Settings:
     @train_time.setter
     def train_time(self, value):
         self._train_time = value
-    method = "Kalman" # "Kalman" or "rolling_OLS"
+    method = "rolling_OLS" # "Kalman" or "rolling_OLS"
     kalman_z_score_method = "spread" # innovation or spread (spread is palomar, innovation decides based on innovation error compared to signal)
     kalman_a = 6.61e-4 # Kalman hyperparameter, 5e-5 used by palomar
     freeze_at_trade = True # Should we freeze the spread we're tracking at the trade? I.e. freeze beta, alpha and so on?
@@ -57,23 +57,23 @@ class Settings:
     max_half_life = 15 #days
     ret_corr = False #Should we filter on the (pearson) correlation of the returns of prices
     px_corr = False #Should we filter on the (pearson) correlation of the log prices directly (Pre‑selection in cointegration‑based pairs trading Marianna Brunetti1 · Roberta De Luca2)
-    min_corr = 0.5
-    coint = True #Only use pairs that are cointegrated?
+    min_corr = 0.7
+    coint = False #Only use pairs that are cointegrated?
     coint_method = "eg" # "eg" : Engle-Granger cointegration test -  "johan" : Johansen cointegration test
     #It should be noted that Johansen is much less strict than eg as it might find a cointegration vector that isn't the vector the pair trades
     fdr_method = "OFF" #False discovery control on the cointegration tests. Possible settings: "OFF", "BH", or "BY"
     eg_coint_alpha = 0.05 #Cointegration p-value cutoff for "eg" (raw when FDR=OFF, else just the target)
     johan_coint_alpha = 1 # 0: equivalent to eg: 0.10 - 1: equiv to 0.05 - 2: equiv to 0.01 --- note that johansen is less strict than EG
     hurst_filter = False #Should we use a hurst exponent to estimate if a time series is mean reverting (note: very finicky)
-    _hurst_lags = None
+    _hurst_max_lag = None
     @property
-    def hurst_lags(self):
-        return int(max(self.max_half_life*2, 20)) if self._hurst_lags is None else self._hurst_lags
+    def hurst_max_lag(self):
+        return int(self.pair_find_period/4) if self._hurst_max_lag is None else self._hurst_max_lag
 
-    @hurst_lags.setter
-    def hurst_lags(self, value):
-        self._hurst_lags = value
-    hurst_limit = 0.40
+    @hurst_max_lag.setter
+    def hurst_max_lag(self, value):
+        self._hurst_max_lag = value
+    hurst_limit = 0.20
     hedge_ratio_stability_filter = False #Should the estimated hedge ratio be stable?
     hedge_ratio_stable_quantile = 0.50 #only keep the k (0.75=75% of the list) best pairs sorting by volitility of the hedge ratio
     hedge_ratio_moving_quantile = 0.50 #only keep the k best pair sorting by the least movement of the hedge ratio
@@ -87,7 +87,7 @@ class Settings:
     #"expt_profit" - Calculating the expected profit has so far shown emperically (in my testing) to provide the best resiliance to volitile regimes, and it provides decent rankings in low-variance regiemes
     #Ramos-Requena et al. (2017): "hurst_exp" - I think this ends up doing the same as min_spread_movement and zero_crossings, however it is too sensitive and chaotic to tell
     #Rad, Low & Faff (2016): "ssd"
-    pair_ranking = "ssd"
+    pair_ranking = "zero_crossings"
     _zero_crossings_min = None
     @property
     def zero_crossings_min(self):
@@ -104,7 +104,7 @@ class Settings:
     #-----backtest parameters---#
     #############################
     initial_capital = 100000
-    gross_leverage = 1.0
+    gross_leverage = 2.0
     min_max_hedgeratio = (1/4,4) # The maximum hedgeratio used for creating a pair trade, the hedge ratio is used from the kalman filter
     disaster_stoploss = False #enables disaster stoploss
     max_disaster = 0.2 # how much of our capital used for the pair trade we can lose before stopping the trade (0.5=50%).
@@ -127,8 +127,8 @@ class Settings:
     #############################
     #-----data parameters-------#
     #############################
-    start_date = "2019-01-02" #2024-starting time
-    end_date = "2026-12-10"
+    start_date = "2008-01-01"
+    end_date = "2024-1-1"
     benchmark_tickers = ["SPY", "KBE", "KRE"] #For alpha/beta
 
     __tickers = {

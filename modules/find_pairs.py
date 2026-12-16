@@ -5,16 +5,28 @@ from .half_life import calc_half_life
 from .integration_order import check_integration_order
 from .cointegration import calc_coint, significant_pairs
 
-def hurst(series, lags, q=1):
-    lags = np.unique(np.geomspace(1, lags, 20).round().astype(int))
+def hurst(series, max_lag, q=1):
     x = np.asarray(series, dtype=float)
-    x = x[np.isfinite(x)]
-    if len(x) <= 2 * lags[-1]:
+    if not np.all(np.isfinite(x)):
         return np.nan
-    var = np.array([np.mean(np.abs(x[k:] - x[:-k])**q) for k in lags])
-    if np.any(var <= 0):
+    n = len(x)
+    if n < 16:
         return np.nan
-    return linregress(np.log(lags), np.log(var)).slope / q
+    if max_lag < 2:
+        return np.nan
+    lags = 2 ** np.arange(
+        int(np.floor(np.log2(max_lag))) + 1
+    )
+    moments = np.array([
+        np.mean(np.abs(x[k:] - x[:-k]) ** q)
+        for k in lags
+    ])
+    if np.any(moments <= 0):
+        return np.nan
+    return linregress(
+        np.log(lags),
+        np.log(moments)
+    ).slope / q
 
 def _validate_settings(settings):
     ranking = settings.pair_ranking
@@ -40,6 +52,14 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
     get_bucket = {ticker: bucket for bucket, tickers in settings.tickers.items() for ticker in tickers}
     pairs_to_trade = [(x, y) for x, y in pairs_to_trade if get_bucket[x] == get_bucket[y]]
 
+
+    if settings.hedge_ratio_stability_filter and pairs_to_trade:
+        stability_scores = {(ticker_x, ticker_y): hedge_ratios[(ticker_x, ticker_y)].std() / abs(hedge_ratios[(ticker_x, ticker_y)].mean()) for ticker_x, ticker_y in pairs_to_trade}
+        stability_limit = np.quantile(list(stability_scores.values()), settings.hedge_ratio_stable_quantile)
+        pairs_to_trade = [pair for pair in pairs_to_trade if stability_scores[pair] <= stability_limit]
+        movement_scores = {(ticker_x, ticker_y): hedge_ratios[(ticker_x, ticker_y)].diff().abs().mean() / hedge_ratios[(ticker_x, ticker_y)].abs().mean() for ticker_x, ticker_y in pairs_to_trade}
+        movement_limit = np.quantile(list(movement_scores.values()), settings.hedge_ratio_moving_quantile)
+
     # 3. Cointegration filter
     #The hl filter is not used before coint on purpose, it measures the same mean reversion
     #as the test. Thus, applying it as a mask would break the FDR (pvals become skewed)
@@ -48,12 +68,7 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
         pairs_to_trade = significant_pairs(coint_df, settings)
 
     # 4. Stability filter
-    if settings.hedge_ratio_stability_filter and pairs_to_trade:
-        stability_scores = {(ticker_x, ticker_y): hedge_ratios[(ticker_x, ticker_y)].std() / abs(hedge_ratios[(ticker_x, ticker_y)].mean()) for ticker_x, ticker_y in pairs_to_trade}
-        stability_limit = np.quantile(list(stability_scores.values()), settings.hedge_ratio_stable_quantile)
-        pairs_to_trade = [pair for pair in pairs_to_trade if stability_scores[pair] <= stability_limit]
-        movement_scores = {(ticker_x, ticker_y): hedge_ratios[(ticker_x, ticker_y)].diff().abs().mean() / hedge_ratios[(ticker_x, ticker_y)].abs().mean() for ticker_x, ticker_y in pairs_to_trade}
-        movement_limit = np.quantile(list(movement_scores.values()), settings.hedge_ratio_moving_quantile)
+    if settings.hedge_ratio_stability_filter:
         pairs_to_trade = [pair for pair in pairs_to_trade if movement_scores[pair] <= movement_limit]
 
     # 5. correlation
@@ -75,7 +90,7 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
     if settings.hurst_filter or settings.pair_ranking == "hurst_exp":
         hurst_df = pd.DataFrame(columns=close_data.columns, index=close_data.columns)
         for ticker_x, ticker_y in pairs_to_trade:
-            hurst_df.at[ticker_x,ticker_y] = hurst(spreads[(ticker_x,ticker_y)].to_numpy(),settings.hurst_lags)
+            hurst_df.at[ticker_x,ticker_y] = hurst(spreads[(ticker_x,ticker_y)].to_numpy(),settings.hurst_max_lag)
         if settings.hurst_filter:
             pairs_to_trade = [(ticker_x,ticker_y) for ticker_x,ticker_y in pairs_to_trade if hurst_df.at[ticker_x,ticker_y] < settings.hurst_limit]
 

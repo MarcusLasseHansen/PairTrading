@@ -152,11 +152,11 @@ def kalman_filter(filter_type, z_score_method, close_data, init_time, a):
     y1_full = np.empty((n_index, n_pairs))
     y2_full = np.empty((n_index, n_pairs))
     state  = np.empty((n_pairs, filter_size, 1))
-    Z      = np.empty((n_pairs, 1, filter_size))
-    T      = np.empty((n_pairs, filter_size, filter_size))
-    R      = np.empty((n_pairs, 1, 1))
-    P      = np.empty((n_pairs, filter_size, filter_size))
-    Q      = np.empty((n_pairs, filter_size, filter_size))
+    Z      = np.empty((n_pairs, 1, filter_size)) # Observation matrix
+    T      = np.empty((n_pairs, filter_size, filter_size)) # State transition matrix
+    R      = np.empty((n_pairs, 1, 1)) # Observation noise covariance
+    P      = np.empty((n_pairs, filter_size, filter_size)) # State covariance matrix
+    Q      = np.empty((n_pairs, filter_size, filter_size)) # Process noise covariance
     for j, (ticker_x, ticker_y) in enumerate(pairs):
         y1 = close_data[ticker_x]
         c = close_data[ticker_y].iloc[:init_time].mean()
