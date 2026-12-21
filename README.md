@@ -7,7 +7,7 @@ Simple pairs trading has experienced a substantial decline in profitability sinc
 It is the goal of this project to empirically test whether a Kalman filter hedge ratio and different pair-selection filters can make equity pairs trading profitable after realistic retail execution costs.
 
 ### Baseline Methodology
-Every 21 trading days, all pairs of ticker universe with a mean daily dollar volume $>= \$10\text{M}$ are evaluated over a 504-day lookback window:
+Every 21 trading days, all pairs of ticker universe with a mean daily dollar volume $>= \$10000000$ are evaluated over a 504-day lookback window:
 - **Selection:** Pairs are selected via an Engle-Granger cointegration test ($p <= 0.05$), ranked by ascending sum of squared deviations (SSD) of prices normalized by the cointegration window's initial price.
 - **Signal:** The pair spreads are constructed by a 504-day rolling OLS on log prices and standardized over a 504-day rolling window.
 - **Entry:** Open a position when $|z| > 2.0$, freezing the hedge ratio and spread data at entry. To avoid jumping into a spread that is already diverging, a pair must cross equilibrium ($z = 0$) before it becomes eligible to trade. Once a spread crosses $|z| > 2.0$, it cannot trigger again, even if the trade is skipped, until it returns through zero. Entries are also skipped if the hedge ratio falls outside $[1/4, 4]$, either stock is already in an open position, or the portfolio is at its position limit.
@@ -21,9 +21,9 @@ Transaction costs are frequently the reported deciding factor in pairs-trading p
 
 | Cost Component | Applied To | Modelled Rate / Rule |
 | :--- | :--- | :--- |
-| **Commission** | Both legs, entry & exit | $0.005/share ($1.00 min/order, capped at 1% of order value) |
+| **Commission** | Both legs, entry & exit | 0.005/share (1.00 min/order, capped at 1% of order value) |
 | **SEC Fee** | Sells only (short entry, long exit) | 0.00206% of notional (~0.21 bps) |
-| **FINRA TAF** | Sells only | $0.000195/share |
+| **FINRA TAF** | Sells only | \$0.000195/share |
 | **CAT Fee** | Both legs, entry & exit | $0.000003/share |
 | **Bid-Ask Spread** | Both legs, entry & exit | 7.5 bps per fill (15 bps round-trip per leg - configurable via spread_bps) |
 | **Short Borrow** | Open short legs daily | 0.5% annual borrow fee on the cash collateral required for the short, set to 102% of the previous day's closing price, rounded up to the nearest dollar per share |
@@ -31,7 +31,7 @@ Transaction costs are frequently the reported deciding factor in pairs-trading p
 | **Risk-Free Rate** | Sharpe ratio benchmark (daily) | Historical 3-month US Treasury yield |
 
 **Notable Exclusions & Assumptions:**
-- **Market impact:** Assumed zero given the small account size ($100k) and $10M daily dollar-volume liquidity filter.
+- **Market impact:** Assumed zero given the small account size ($100000) and $10000000 daily dollar-volume liquidity filter.
 - **Short availability:** Assumed always available at a flat 0.5% rate. In real trading, hard-to-borrow tickers and recalls during banking stress would reduce returns.
 - **Static fee & spread schedules:** Regulatory fees and the 15 bps bid-ask spread are held constant over time, this is assumed to have neligeble impact.
 - **Dividend-adjusted prices:** Share counts and per-share fees are computed on adjusted prices, which slightly overstates historical share counts (and therefore per-share fees), making the cost estimate slightly conservative.
@@ -213,12 +213,12 @@ Both approaches were evaluated in-sample over 2562 trading days (late 2013 throu
 | **Most zero_crossings - Kalman** | 104 | 66.3% | 1.00 | 3.09 | 0.06% | 21.03% | 0.05 | -0.08 | 0.00 | -0.10% (-0.05) |
 
 **Sigma (descending) + hl_hurst filter**
-This configuration delivers a clear improvement over the baseline, where both Rolling OLS and the Kalman filter ended with negative P&L excluding interest. Rolling OLS generates $51698 in P&L excluding interest (5.08% yearly return on total equity, 7.37% on average gross deployed), maintains a relatively contained 12.51% maximum drawdown, and steadily outperforms the risk-free rate over the 10-year period. It also shows low market and sector exposure ($\beta \approx 0.05\text{--}0.06$ against SPY, KBE, and KRE) while producing positive annualized alpha of ~3.7% excluding interest that approaches statistical significance ($t = 1.82$ against SPY, $t = 1.91$ against KBE, and $t=1.92$ against KRE).
+This configuration delivers a clear improvement over the baseline, where both Rolling OLS and the Kalman filter ended with negative P&L excluding interest. Rolling OLS generates <span>$</span>51698 in P&L excluding interest (5.08% yearly return on total equity, 7.37% on average gross deployed), maintains a relatively contained 12.51% maximum drawdown, and steadily outperforms the risk-free rate over the 10-year period. It also shows low market and sector exposure ($\beta \approx 0.05\text{--}0.06$ against SPY, KBE, and KRE) while producing positive annualized alpha of ~3.7% excluding interest that approaches statistical significance ($t = 1.82$ against SPY, $t = 1.91$ against KBE, and $t=1.92$ against KRE).
 
 By contrast, the Kalman filter under the same rules achieves a higher net win rate (80.8% vs. 74.2%) but suffers from severe losses. In 2023 a 28.82% drawdown wipes out most of its gains, leaving it barely above the risk-free rate by 2024 with a Sharpe ratio of 0.17 excluding interest.
 
 **zero_crossings ranking**
-Prioritizing frequent mean reversion via zero_crossings without the half-life and Hurst filters underperforms significantly. Both models spend nearly 100% of their time in the market with high average gross exposure (~98–99%) and longer average holding periods (70.0 days for Kalman; 92.8 days for Rolling OLS), which inflates borrow costs ($2515–$2622) without generating sufficient spread profit to compensate. The Kalman filter effectively breaks even ($639 P&L excluding interest, 0.06% CAGR, negative Sharpe including interest), while Rolling OLS manages only a 1.11% CAGR, a 20.64% maximum drawdown, and an alpha that is statistically insignificant from zero across all benchmarks.
+Prioritizing frequent mean reversion via zero_crossings without the half-life and Hurst filters underperforms significantly. Both models spend nearly 100% of their time in the market with high average gross exposure (~98–99%) and longer average holding periods (70.0 days for Kalman; 92.8 days for Rolling OLS), which inflates borrow costs (\$2515–\$2622) without generating sufficient spread profit to compensate. The Kalman filter effectively breaks even ($639 P&L excluding interest, 0.06% CAGR, negative Sharpe including interest), while Rolling OLS manages only a 1.11% CAGR, a 20.64% maximum drawdown, and an alpha that is statistically insignificant from zero across all benchmarks.
 
 **Capital deployment**
 Notably, the top-performing Rolling OLS configuration maintains an average gross exposure of 58.6% despite being in the market 90.5% of the time, indicating that all three pair slots are not filled simultaneously most of the time. This reflects the selectivity of the hl_hurst filter: restricting entries to pairs with strong mean-reversion characteristics and potential returns. Deployed capital earns significant returns (7.37% annualized return on average gross deployed, excluding interest), while unallocated cash continues to accrue interest. One could argue that max_pairs should be set to 2 to fix this.
