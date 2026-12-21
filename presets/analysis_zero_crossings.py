@@ -2,9 +2,8 @@
 
 class Settings:
     # possible types of calculations
-    # "ablation", "sensitivty", "backtest"
-    # for an ablation table, sensitivity analysis, and backtest
-    calculation_type = "kalman_parameter_gridsearch"
+    # "kalman_comparison", "kalman_parameter_gridsearch", "backtest", "cointegration_persistence", and "filter_prediction_data_gen"
+    calculation_type = "kalman_comparison"
     num_threads = -1 # number of cpu threads to use for cointegration calculations, -1 for all of them
     #############################
     #------z_score parameters---#
@@ -26,7 +25,7 @@ class Settings:
     #--pairfinding parameters---#
     #############################
     retest_time = 21 #How often we attempt to find pairs to trade
-    _pair_find_period = 504
+    _pair_find_period = 504 # Litterature suggests cointegration has power at this lengthscale
     @property
     def pair_find_period(self):
         #The size of the rolling window in which we attempt to find pairs to trade
@@ -35,7 +34,7 @@ class Settings:
     @pair_find_period.setter
     def pair_find_period(self, value):
         self._pair_find_period = value
-    _start_time = 756+504
+    _start_time = 960+504 # The longest we will do robustness scan over + pair_find time
     @property
     def start_time(self):
         #The size of the rolling window in which we attempt to find pairs to trade
@@ -57,22 +56,22 @@ class Settings:
     max_half_life = 15 #days
     ret_corr = False #Should we filter on the (pearson) correlation of the returns of prices
     px_corr = False #Should we filter on the (pearson) correlation of the log prices directly (Pre‑selection in cointegration‑based pairs trading Marianna Brunetti1 · Roberta De Luca2)
-    min_corr = 0.5
-    coint = True #Only use pairs that are cointegrated?
+    min_corr = 0.7
+    coint = False #Only use pairs that are cointegrated?
     coint_method = "eg" # "eg" : Engle-Granger cointegration test -  "johan" : Johansen cointegration test
     #It should be noted that Johansen is much less strict than eg as it might find a cointegration vector that isn't the vector the pair trades
     fdr_method = "OFF" #False discovery control on the cointegration tests. Possible settings: "OFF", "BH", or "BY"
     eg_coint_alpha = 0.05 #Cointegration p-value cutoff for "eg" (raw when FDR=OFF, else just the target)
     johan_coint_alpha = 1 # 0: equivalent to eg: 0.10 - 1: equiv to 0.05 - 2: equiv to 0.01 --- note that johansen is less strict than EG
     hurst_filter = False #Should we use a hurst exponent to estimate if a time series is mean reverting (note: very finicky)
-    _hurst_lags = None
+    _hurst_max_lag = None
     @property
-    def hurst_lags(self):
-        return int(max(self.max_half_life*2, 20)) if self._hurst_lags is None else self._hurst_lags
+    def hurst_max_lag(self):
+        return int(self.pair_find_period/4) if self._hurst_max_lag is None else self._hurst_max_lag
 
-    @hurst_lags.setter
-    def hurst_lags(self, value):
-        self._hurst_lags = value
+    @hurst_max_lag.setter
+    def hurst_max_lag(self, value):
+        self._hurst_max_lag = value
     hurst_limit = 0.40
     hedge_ratio_stability_filter = False #Should the estimated hedge ratio be stable?
     hedge_ratio_stable_quantile = 0.50 #only keep the k (0.75=75% of the list) best pairs sorting by volitility of the hedge ratio
@@ -87,7 +86,9 @@ class Settings:
     #"expt_profit" - Calculating the expected profit has so far shown emperically (in my testing) to provide the best resiliance to volitile regimes, and it provides decent rankings in low-variance regiemes
     #Ramos-Requena et al. (2017): "hurst_exp" - I think this ends up doing the same as min_spread_movement and zero_crossings, however it is too sensitive and chaotic to tell
     #Rad, Low & Faff (2016): "ssd"
-    pair_ranking = "ssd"
+    #"sigma" - variance
+    pair_ranking = "zero_crossings"
+    sigma_ranking_asc = False
     _zero_crossings_min = None
     @property
     def zero_crossings_min(self):
@@ -127,6 +128,7 @@ class Settings:
     #############################
     #-----data parameters-------#
     #############################
+    fred_api_key = "XXX" # api key for stlouisfed.org
     start_date = "2008-01-01"
     end_date = "2024-01-01"
     benchmark_tickers = ["SPY", "KBE", "KRE"] #For alpha/beta

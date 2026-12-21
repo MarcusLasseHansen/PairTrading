@@ -2,14 +2,13 @@
 
 class Settings:
     # possible types of calculations
-    # "ablation", "sensitivty", "backtest"
-    # for an ablation table, sensitivity analysis, and backtest
+    # "kalman_comparison", "kalman_parameter_gridsearch", "backtest", "cointegration_persistence", and "filter_prediction_data_gen"
     calculation_type = "filter_prediction_data_gen"
     num_threads = -1 # number of cpu threads to use for cointegration calculations, -1 for all of them
     #############################
     #------z_score parameters---#
     #############################
-    init_time = 756 #How long the rolling_OLS look-back window runs, for kalman it is the how long the filter is allowed to "warm up" before it starts outputting z-scores
+    init_time =  504 #How long the rolling_OLS look-back window runs, for kalman it is the how long the filter is allowed to "warm up" before it starts outputting z-scores
     _train_time = 504
     @property
     def train_time(self):
@@ -20,13 +19,13 @@ class Settings:
         self._train_time = value
     method = "Kalman" # "Kalman" or "rolling_OLS"
     kalman_z_score_method = "spread" # innovation or spread (spread is palomar, innovation decides based on innovation error compared to signal)
-    kalman_a = 6.61e-4 # Kalman hyperparameter, 5e-5 used by palomar
+    kalman_a = 5e-5 # Kalman hyperparameter, 5e-5 used by palomar
     freeze_at_trade = True # Should we freeze the spread we're tracking at the trade? I.e. freeze beta, alpha and so on?
     #############################
     #--pairfinding parameters---#
     #############################
     retest_time = 21 #How often we attempt to find pairs to trade
-    _pair_find_period = 504
+    _pair_find_period = 504 # Litterature suggests cointegration has power at this lengthscale
     @property
     def pair_find_period(self):
         #The size of the rolling window in which we attempt to find pairs to trade
@@ -35,7 +34,7 @@ class Settings:
     @pair_find_period.setter
     def pair_find_period(self, value):
         self._pair_find_period = value
-    _start_time = 756+504
+    _start_time = 960+504 # The longest we will do robustness scan over + pair_find time
     @property
     def start_time(self):
         #The size of the rolling window in which we attempt to find pairs to trade
@@ -87,7 +86,9 @@ class Settings:
     #"expt_profit" - Calculating the expected profit has so far shown emperically (in my testing) to provide the best resiliance to volitile regimes, and it provides decent rankings in low-variance regiemes
     #Ramos-Requena et al. (2017): "hurst_exp" - I think this ends up doing the same as min_spread_movement and zero_crossings, however it is too sensitive and chaotic to tell
     #Rad, Low & Faff (2016): "ssd"
+    #"sigma" - variance
     pair_ranking = "ssd"
+    sigma_ranking_asc = True
     _zero_crossings_min = None
     @property
     def zero_crossings_min(self):
@@ -109,7 +110,7 @@ class Settings:
     disaster_stoploss = False #enables disaster stoploss
     max_disaster = 0.2 # how much of our capital used for the pair trade we can lose before stopping the trade (0.5=50%).
     abs_time_stoploss = True #enables setting below
-    abs_time_max_days = 150 # number of days we maximally hold a pair before giving up
+    abs_time_max_days = 126 # number of days we maximally hold a pair before giving up
     # Note the below setting uses halflives, however it does not check their reasonablitity. This setting should probably only be used with the halflife filter
     halflife_time_stoploss = False # enables setting below
     max_halflife_time = 6 # stop after k times the estimated half-life of the pair
@@ -127,8 +128,9 @@ class Settings:
     #############################
     #-----data parameters-------#
     #############################
+    fred_api_key = "XXX" # api key for stlouisfed.org
     start_date = "2008-01-01"
-    end_date = "2024-1-1"
+    end_date = "2024-01-01"
     benchmark_tickers = ["SPY", "KBE", "KRE"] #For alpha/beta
 
     __tickers = {

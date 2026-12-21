@@ -1,336 +1,247 @@
-Introduction:
-Pairs trading has become much less profitable since the early 2000s [1].
-Two weaknesses of the standard approach are often blamed: Rolling OLS hedge ratios adapt slowly to changing relationships,
-and cointegration pair selection admits pairs that don't hold up out of sample.
-Prof. Daniel Palomar [2] proposes a Kalman filter to fix the first.
-This project tests that proposal and also asks whether stricter pair selection fixes the second.
-Can stricter pair selection and kalman filters make pairs trading profitable after realistic costs?
+## TL-DR:
+The literature supported baseline of pairs passing Engle-Granger cointegration, ranked by SSD loses money both with Kalman and rolling OLS. Losses come primarily from mean-reverting spreads breaking their structure. A grid search shows that the adaptability of the models does not change this: profitability needs better picked pairs. Replacing cointegration with a half-life- and hurst-filter while picking the most volatile spreads that pass these filters provides a slight edge, where the trade quality holds up out-of-sample. However, due to survivorship bias of the universe, and a slightly optimistic cost model regarding short borrowing, it is uncertain whether this method would be profitable in a real trading scenario.
 
-To conduct these studies we must first define a baseline cointegration pair trading methodology. I will define it as:
-Every 21 days all pairs of tickers with a mean daily dollar volume of at least $10.000.000 are tested over 504 trading days:
-- First an Engle-Granger cointegration test passing at a p-value of 0.05.
-- Ranking all passed pairs by ascending sum of squared deviations between their normalised adjusted prices.
-- The trading signal is a z-score calculated from the pair's spread calculated with a rolling OLS from the last
-  504 trading days. The spread is standerdized with the spread's 504 day rolling mean and standard deviation.
-- A trade is entered at |z| >= 2 where the beta and alpha for constructing the spread are frozen, and exited at a zero-crossing.
-  Any position open after 126 trading days is closed.
-- At most three pairs can be held at once.
-The settings for this model can be found in presets/baseline.py
+## Introduction
+Simple pairs trading has experienced a substantial decline in profitability since the late 1980s [1]. Two key challenges to re-establish profitability is an adapting hedge ratios to changing market relationships and identifying pairs whose mean-reverting spread persists out of sample. Prof. Daniel Palomar proposes using Kalman filtering instead of rolling OLS to estimate time-varying hedge ratios, potentially improving adaptability and trading performance [2].
 
-Cost model:
-Many papers cite costs as the deciding factor of their models profitability. Thus, I focused on implementing a
-realistic cost model for the backtest.
-The backtest models the costs a retail account on Interactive Brokers Pro (Fixed pricing) would pay.
-Commission:
-- Applied to both legs at entry and exit.
-- $0.005 per share, minimum $1.00 per order, capped at 1% of the order's value.
-SEC fee:
-- Applied to sells only: short leg at entry, long leg at exit
-- 0.00206% of sale value (2.06 bp per $10k)
-FINRA TAF:
-- Applied ot sells only
-- $0.000195 per share sold
-CAT fee:
-- Every fill
-- $0.000003 per share
-Simulated bid-ask spread:
-- Half of settings.spread_bps of notional per fill, baseline 7.5 bp of notional per fill
-- Both legs, at entry and exit: 15 bp of each legs notional per completed trade.
-- This is assumed reasonable only due to us having a relatively low initial capital, and
-  trading relatively large and very liquid banks.
-Short borrow fee:
-- 0.5% a year, charged daily on IBKR's collateral convetion (shares * 102% of the prior close,
-  rounded up to the nearest dollar), using actual/360 per calendar day. The same rate applies to every stock on every
-  date.
-Interest on idle cash:
-- The federal funds effective rate minus 0.5% on cash above $10k, scaled down for accounts under $100k,
-  as IBKR does. Short-sale proceeds earn the rate minus 1.25%, only on collateral above $100k.
-  Rates are downloaded per day, so they remain histroically accurate.
-Risk free rate (for sharpe ratio):
-- Uses 3-month treasury yield, rates are downloaded per day.
+It is the goal of this project to empirically test whether a Kalman filter hedge ratio and different pair-selection filters can make equity pairs trading profitable after realistic retail execution costs.
 
-Noteable exclusions in the cost model:
-- Market impact is assumed to be none, since we have so little inital capital ($100.000)
-- Short availability is not modelled, this is expected to have significant negative impact on the profitability
-  of the method in deployment.
-- Fees are modelled as constant, even though they change over time. Assumed to hardly matter.
-- Bid-ask spread is fixed and potentially optimistic, it's hard to find data on.
-- We are using the divident-adjusted prices which may muddy how our fees are applied. In any case I believe this to
-  result in higher fees in the backtest, than in the real world, so i have left it be.
-- Taxes: not included
+### Baseline Methodology
+eEvery 21 trading days, all pairs of ticker universe with a mean daily dollar volume $>= \$10\text{M}$ are evaluated over a 504-day lookback window:
+- **Selection:** Pairs are selected via an Engle-Granger cointegration test ($p <= 0.05$), ranked by ascending sum of squared deviations (SSD) of prices normalized by the cointegration window's initial price.
+- **Signal:** The pair spreads are constructed by a 504-day rolling OLS on log prices and standardized over a 504-day rolling window.
+- **Entry:** Open a position when $|z| > 2.0$, freezing the hedge ratio and spread data at entry. To avoid jumping into a spread that is already diverging, a pair must cross equilibrium ($z = 0$) before it becomes eligible to trade. Once a spread crosses $|z| > 2.0$, it cannot trigger again, even if the trade is skipped, until it returns through zero. Entries are also skipped if the hedge ratio falls outside $[1/4, 4]$, either stock is already in an open position, or the portfolio is at its position limit.
+- **Exit:** Exit at z = 0, or via a 126-trading-day time stop. Pairs which have had a (time-) stoploss activate may not enter a trade until it crosses zero again.
 
-Ticker universe*:
-The universe is 87 listed US banks from 2008-01-02 to 2023-12-29 as an in-sample period. Out-of-sample wil be the
-same universe 2024-now. The span of banks is large from G-SIB universal banks to small regional/community banks.
-The liquidity filter makes sure that all banks traded are reasonable both in liquidity and therefore the effective
-universe is large and medium sized banks. All these banks are used to create pairs. Previously it has been attempted
-to hand-pick economically reasonable "buckets" of banks and only create pairs intra-bucket-wise**. However, this provided
-too few trades to be advantageous to doing intrabucket pairs.
-Since all of the tickers are US-based banks we expect the roughly alike fundamental forces to drive their long-term performance.
+The settings for the baseline are based on the literature for pairs trading [1] [2] [3] [4] [5] [6].
+Full baseline configuration: presets/baseline.py.
 
-*Note on survivorship biased universe:
-As I have limited myself to free data, I am using yahoo finance through yfinance.
-Yahoo finance delists (and deletes the history) of failed or acquired banks.
-The universe is therefore heavily influenced by survivorship bias. This should be taken
-into account when evaluating the results. It should be very clear that I do not believe
-this method earns any money in a realistic ticker universe after factoring in the suvivorship bias.
+### Cost Model
+Transaction costs are frequently the reported deciding factor in pairs-trading profitability. To avoid unrealistically profitable backtests, we models a retail Interactive Brokers Pro (Fixed) account with historically accurate daily interest rates:
 
-**Note on lookahead bias in bucket creation:
-The current size of the banks were used in bucket creation, since I don't want to continue with the idea I have not
-bothered to fix it. Further care should be put into making sure bucket-sorting information is known at the beginning of
-the trading time.
+| Cost Component | Applied To | Modelled Rate / Rule |
+| :--- | :--- | :--- |
+| **Commission** | Both legs, entry & exit | $0.005/share ($1.00 min/order, capped at 1% of order value) |
+| **SEC Fee** | Sells only (short entry, long exit) | 0.00206% of notional (~0.21 bps) |
+| **FINRA TAF** | Sells only | $0.000195/share |
+| **CAT Fee** | Both legs, entry & exit | $0.000003/share |
+| **Bid-Ask Spread** | Both legs, entry & exit | 7.5 bps per fill (15 bps round-trip per leg - configurable via spread_bps) |
+| **Short Borrow** | Open short legs daily | 0.5% annual borrow fee on the cash collateral required for the short, set to 102% of the previous day's closing price, rounded up to the nearest dollar per share |
+| **Idle Cash Interest** | Uninvested cash & short proceeds daily | Historical Fed Funds Effective Rate minus 0.50% on cash >$10k (scaled for NAV <$100k). Minus 1.25% on short collateral >$100k |
+| **Risk-Free Rate** | Sharpe ratio benchmark (daily) | Historical 3-month US Treasury yield |
 
+**Notable Exclusions & Assumptions:**
+- **Market impact:** Assumed zero given the small account size ($100k) and $10M daily dollar-volume liquidity filter.
+- **Short availability:** Assumed always available at a flat 0.5% rate. In real trading, hard-to-borrow tickers and recalls during banking stress would reduce returns.
+- **Static fee & spread schedules:** Regulatory fees and the 15 bps bid-ask spread are held constant over time, this is assumed to have neligeble impact.
+- **Dividend-adjusted prices:** Share counts and per-share fees are computed on adjusted prices, which slightly overstates historical share counts (and therefore per-share fees), making the cost estimate slightly conservative.
+- **Taxes:** Excluded.
 
-**Kalman versus rolling OLS in practice**
+### Ticker Universe
+The universe consists of 87 US-listed banks spanning G-SIBs to regional and community banks, split into an in-sample period (2008-01-02 to 2023-12-29) and an out-of-sample period (2024-01-02 to present). The $10M daily dollar-volume liquidity filter narrows the active trading set to large- and mid-cap banks. Previously conducted tests show that restricting pairs to hand-crafted economic sub-buckets yielded too few trades to outperform an universe-wide pairing.
+
+> **Survivorship Bias:** Because this project relies on free yfinance data, failed or acquired banks are delisted and not available for the dataset. This introduces severe survivorship bias, particularly during the 2008 and 2023 banking crises. Results should therefore be interpreted as an upper bound.
+
+> **Note on Bucket Lookahead Bias:** The legacy sub-bucket definitions in settings.py were made using current bank sizes. Because intra-bucket pairings was abandoned, this was left unfixed.
+
+**Kalman versus rolling OLS**
 Methodology:
-To adapt the baseline strategy to a Kalman filter we simply calculate the spread with the beta and alpha from the
-filter instead of a rolling OLS. The implementation of the filter closely follows Palomar [2], we pick a hyperparameter
-a = 5e-5 to match Palomar. To match the baseline we use a rolling window of 504 days to evaluate the z-score, instead of
-Palomars 126 days. Furthermore, we enter at |z|=2 instead of Palomars |z|=1, and we freeze spread's alpha and beta at the
-entry, which Palomar does not do.
-- Picking an entry at |z| = 2 instead of |z| = 1 reduces the frequency of trades, but increases the average trade size. This
-  change has been made to both be consistent with the baseline model and offset transaction costs.
-- Both rolling OLS and the Kalman filter continously update alpha and beta as new prices arrive, this shifts
-  the estimated spread toward zero, even if the relationship has broken down, or is simply not fully converged yet.
-  Freezing alpha and beta at entry prevents the pair from closing due to a model-driven reversion. Running without
-  this setting shows many closed trades due to |z| crossing 0, while still having a negative PnL. This model driven
-  reversion also acted as an inbuilt time-based stop-loss, to account for removing this, we still run the 126 day
-  time-based stop-loss.
-See preset/kalman_baseline.py for settings
+To adapt the baseline strategy to a Kalman filter we simply calculate the spread with the \beta and \alpha from the filter instead of a rolling OLS.Kalman setup: Model the spread using a Kalman filter closely following Palomar [2] with $a = 5\times 10^{-5}$, 504-day z-score window, and $|z| = 2.0$ entry (to match the baseline and clear the 15 bps round-trip spread). Freezing $\alpha, \beta$ at entry: Without freezing, a continuously adapting Kalman filter absorbs spread divergence into the hedge ratio, pulling $z \to 0$ and triggering "reversion" exits at a realized loss.
 
-Limitation: It should be noted that the cointegration calculation still runs through the statsmodels python library.
-            This results in it using a linear regression to construct the spread in which it decides cointegration.
-            I have chosen to keep it like this, due to my suspecion that the kalman filter will make many non-cointegrated
-            pairs look cointegrated.
+Note on cointegration: Engle-Granger still uses static OLS to avoid the Kalman filter artificially making non-cointegrated pairs appear stationary.
 
-Results and discussion:
-- Initial in-sample baseline vs kalman
-We first test the naive baseline calculations in the in-sample (2008-01-02 to 2023-12-29) universe:
-*Indsæt kalman_baseline_comparison.png*
-Here we see that the naive rolling ols strategy with cointegration is beaten by a signficant margin
-by the kalman filter. The kalman filter strategy produce large equity spikes around 2020 and 2023
-which is attributed to the high volatility from covid-19 (2020) and the American banking crisis of 2023;
-the rolling OLS failes to capture these. Generally the Kalman filter has a positive alpha, and the rolling OLS a negative one, however both with a very low
-t-score (t = ~0.4-1). The difference in model result might not come from the model istelf, but rather it could stem from the
-different speeds of adapatability since the choice of a was not made to match the init_time of the rolling ols.
-For settings: presets/kalman_comparsion.py
+### Results and Discussion
 
-- Sensitivity analysis
-To determine if the difference in method choice comes from the set parameters being lucky in the in-sample test, we use a gridsearch
-over parameters. The parameters i theorize to mainly influence the adaptability of the spread is a for the kalman filter, and
-init_time for the rolling_OLS method. Just looking at these parameters we would measure the model's ability to come out on top at
-the baseline z-score and baseline stop_loss. Doing a pairwise gridsearch over these using the (non-deflated) sharpe ratio as a metric results in:
-**Insert picture of settings heatmap
-We expect overfitted parameters to show up as "spikes", whereas robust parameters choices show up as flat plateus.
-From the heatmap it is evident that a very low z-score has a decicively negative impact on the sharpe ratio, we pick it at 2.0.
-Outside of that we must accept that the results are almost too noisy to read as the amount of trades made are very low. Still i will try to draw conclusions
-data best i can. A timestop at 150 seems to be a good choice in the Kalman Filter, the rolling OLS has no immidately obvious good choice.
-The hyperparameter a produces a slightly positive and flat result using 3.66e-5 and 6.61e-4, after testing both the settings it is found that kalman with a=3.66e-5 breaks a bit above even consistently, however with very large drawdowns; whereas 6.61e-4 has fewer drawdowns.
-It is hard to say anything about the init_time parameter for the rolling ols as it is mostly losing and noise, however 754 is mostly flat in both parameter grids.
-Thus we find new baseline settings in the settings:
-a = 6.61e-4, init_time = 756, time_stop = 150, z_score_entry_threshold = 2.0
-Generally if we assume an actual sharpe ratio of 0 (best case for error calculation), we can roughly calculate the expected error to be sqrt(1/T) for T=10 that is an expected error of 0.32.
-Therefore the heatmap is entirely statstically insignificant.
+#### Initial In-Sample Baseline vs. Kalman
+We first compare the baseline rolling OLS strategy against the Kalman filter over the in-sample universe (2008-01-02 to 2023-12-29. Trading begins in late 2013 after the 1,464-day buffer, covering 2,562 trading days):
 
-This results in the following in-sample performance:
-**Insert picture from the robustness optimized parameters
-Here it is evident that while rolling OLS ends up earning money, but after a bad streak of several years from 2015-2019. Moreover, it is evident that the Kalman filter strategy
-is still outpacing the riskfree rate steadily, with no major drawdown events.
+///////put picture in here
 
-For recreation of the robust run see presets/kalman_robust_comparison.py
+| Metric | Rolling OLS | Kalman Filter |
+| :--- | :---: | :---: |
+| **Total Trades** | 67 | 88 |
+| **Win Rate (Net)** | 56.7% | 62.5% |
+| **Profit Factor (Net)** | 0.86 | 0.76 |
+| **Avg Holding Period** | 93.2 days | 76.5 days |
+| **Strategy P&L (Excl. Interest)** | -$8,950 | -$19,672 |
+| **CAGR (Excl. Interest)** | -0.92% | -2.13% |
+| **Max Drawdown** | 19.0% | 23.4% |
+| **Sharpe Ratio (Incl. / Excl. Interest)** | -0.22 / -0.09 | -0.40 / -0.26 |
+| **Fees + Borrow Costs** | $3,394 | $3,565 |
+| **SPY Beta ($R^2$)** | 0.064 (2.4%) | 0.041 (1.0%) |
 
-These settings are now frozen before we do an out of sample test on 2024 to 2026-12-10.
-
-**Out of sample**
-**Indsæt billede**
-The OOS rolling OLS effectively breaks even, however while still taking a risk this leads to a negative sharpe ratio. The kalman filter does slightly better: The OOS sharpe ratio is -0.086 in rolling_ols and 0.313 with the Kalman filter.
-It should again be noted that with \sqrt(1/T), T=3 the expected error on the sharpe ratios becomes 0.57, the results are once again not signifcantly different than zero.
-Therefore, we can say that the kalman filter anecdotally seems to do better, however there is not significant evedience for it beating the standard method directly.
-I therefore conclude that the kalman filter cannot on it's own make the basic cointegration pair trading method profitable after costs.
-The biggest cost to running to model in the simulations is not actually the fees, however it is the simple cost of not earning interest on the traded money. If we disregard accuring interest on the OOS
-sample we see a sharpe ratio of 0.393 for the rolling OLS and 0.735 for the kalman filter. Thus, even without factoring in the largest cost of trading the kalman filter does not produce a statistically significant edge over the rolling ols.
-
-For recreation of the OOS run see presets/kalman_oos.py
+From this comparison we see that **neither method is profitable at baseline parameters**. Both strategies lose money before and after taking interest into account, and both substantially underperform the risk-free rate. Rolling OLS loses less than the Kalman filter with a smaller drawdown.
+**Losses are driven by structural pair breaks, not transaction costs**. Both methods have win rates above 50%, yet negative profit factors. Combined fees and borrow costs account for only a fraction of the losses. This points to small mean-reverting gains being wiped out by a handful of large losses on diverging pairs that hit the 126-day time stop. It should also be noted that the lost interest by deployed capital is another substational loss.
+**Kalman trades faster, but worse**. Because the Kalman filter adapts its hedge ratio more quickly, it generates ~31% more trades with shorter average holding periods and a higher win rate. However, it suffers larger drawdowns, most visibly in late 2016, the March 2020 shock, and the 2023 regional banking stress.
+**Market neutrality holds**. Both portfolios remain effectively market- and sector-neutral, with near-zero betas and $R^2 < 3\%$ against SPY, KBE, and KRE. The negative performance is therefore a spread-selection and parameter issue rather than unintended exposure.
 
 
-**Pair selection**
-The baseline pair trading strategy selects pairs to trade with the Engle-Granger test and ranks them with SSD.
-Ranking pairs using ascending SSD favours pairs that earn less, but not nesecarilly pairs that revert more [3]. With the accurate cost model
-spreads significantly decrease the profitability of the method. This sections seeks to answer if we can select pairs in a way that optimizes PnL, such that the pair trading strategy produces an edge.
+#### Parameter sensitivity analysis
+To test whether the baseline results depend on a lucky choice of spread-model adaptability speed, we run pairwise grid searches over each model's primary adaptability parameter. This being the hyperparameter $a$ for the Kalman filter and the lookback window init_time for rolling OLS. We pair these primariy adaptability parameters against the entry threshold $|z|$ and the time-stop threshold. Because portfolio-level earnings are path-dependent under our 3-pair cap, we relax this cap to reduce the path dependency: (max_pairs = 50, initial capital $\$10000000$). We evaluate each cell of the grid search using the Newey-West (HAC) $t$-statistic on daily interest exclusive portfolio PnL.
 
-**Persistence of cointegration**
-It is by now common knowledge that cointegration is not a persistent property of spreads [4], this is not different for this ticker universe.
-Measuring the fraction of pairs in the universe that pass a 504-day 0.05 p-value EG cointegration test in a 2013-2022 sample we see an 8.5% pass rate.
-Measuring both if the passed and failed pairs remain cointegrated by testing their cointegration over the next 504 days results in 7.6% for passed pairs
-and 8.3% for failed pairs. It is obvious from this that the conintegration stat does not predict future cointegration. It should be noted that we are using a p-value cutoff of 0.05, ~8% passing is only slightly above the 5% you expect from chance.
-We can therefore not rely on it to predict if a pair will mean revert or have a structural break consistently.
-For recreation of this result see presets/cointegration_persistence.py
+Robust parameters are expected to show up as plateus, whereas overfitted parameter choices are expected to show up as spikes.
+///// picture here
+**There is no statistically significant edge.** Only 4 of 572 cells exceed $t > 2.0$ (all in the Kalman $a$ vs. time_stop grid), which does not survive a multiple-testing correction.
+If anything can be read into the noise, very low entry thresholds ($|z| <= 1.0$) consistently fail as transaction costs presumably overwhelm small spreads. Kalman leans toward shorter time stops (30–50 days), whereas rolling OLS leans toward longer ones (210–250 days).
+Because no region is statistically significant, we avoid overfitting to noise and keep the literature-based baseline parameters.
 
-**Can filters seperate reversions from structural breaks**
-Since finding pairs that are cointegrated doesn't persist: What we would like to do is tell at the moment a trade is opened, if it will mean revert or not.
+This leads us to conclude that the selection of which pairs to trade is the primary bottleneck for the profitability of the pair-trading strategy.
 
-To do this we first test individually for each picked pair during a simulated backtest (not accounting for max portfolio size and so on), and see if any trade entered
-would result in a mean reversion or time-based stoploss. For each trade we simulate each filter on it individually and note if it would pass or not. From here we calculate
-false positives, true positives, false negatives, true negatives and derived statistics for each filter:
-Kalman Filter:
-11033 resolved trades, baseline break rate 27.2%
-                            coint near_size      hl ret_corr px_corr   hurst hedge_rat_stab
-Kept                         1024      4391    3610     8533    6986    9506           3137
-Dropped                     10009      6642    7423     2500    4047    1527           7896
-Coverage                     9.3%     39.8%   32.7%    77.3%   63.3%   86.2%          28.4%
-Kept break rate             27.2%     27.7%   31.5%    27.8%   27.7%   26.2%          26.0%
-Dropped break rate          27.2%     26.9%   25.1%    25.1%   26.4%   33.3%          27.7%
-Kept - dropped break rate    0.0%      0.8%    6.4%     2.8%    1.3%   -7.1%          -1.7%
-Breaks rejected (recall)    90.7%     59.5%   62.1%    20.9%   35.6%   17.0%          72.9%
-False positive rate         90.7%     60.5%   69.2%    23.3%   37.1%   12.7%          71.1%
-Youden's J                 -0.000    -0.010  -0.071   -0.024  -0.015  +0.043         +0.018
-Note: I tweaked to correlation and hurst exponent thresholds and reran the experiment once as they passed close to all of the pairs. (corr. thrsh. 0.5 -> 0.7, hurst thrsh. 0.4 -> 0.2)
+To recreate the data run the settings specified in presets/kalman_param_scan.py
 
-Rolling OLS:
-4003 resolved trades, baseline break rate 64.9%
-                            coint near_size      hl ret_corr px_corr   hurst hedge_rat_stab
-Kept                          510      1626     253     3180    2700     366           1321
-Dropped                      3493      2377    3750      823    1303    3637           2682
-Coverage                    12.7%     40.6%    6.3%    79.4%   67.4%    9.1%          33.0%
-Kept break rate             59.8%     64.3%   42.3%    64.4%   63.7%   48.9%          57.8%
-Dropped break rate          65.6%     65.3%   66.4%    66.7%   67.3%   66.5%          68.4%
-Kept - dropped break rate   -5.8%     -1.1%  -24.1%    -2.3%   -3.6%  -17.6%         -10.5%
-Breaks rejected (recall)    88.3%     59.8%   95.9%    21.1%   33.8%   93.1%          70.6%
-False positive rate         85.4%     58.6%   89.6%    19.5%   30.3%   86.7%          60.4%
-Youden's J                 +0.029    +0.011  +0.063   +0.016  +0.034  +0.064         +0.102
-Note: For rolling OLS the hurst expoenent threshold of 20 gave a coverage of near 0, so i upped it again 0.2->0.4 This means that the hurst values are not comparable in an intermodel way.
+### Pair Selection
 
-The kalman filter has no filter that seperates reversions from breaks, however the baseline kalman generally
-picks pair trades that revert more often. This does not mean that the Kalman filter is more profitable, as it usually
-picks smaller mean reversions. For the kalman filter the half-life filtered trades break more often than the baseline. This
-might be because the half-life is evaluated on the kalman spread itself.
+#### Cointegration Persistence
+A core assumption of cointegration-based pairs trading is that pairs identified as cointegrated in-sample will remain cointegrated out-of-sample. To test whether Engle-Granger cointegration actually has predictive power in our banking universe, the pairs every 21 trading days. At each step, we test all liquid pairs ($>= \$10000000$ mean daily dollar volume) for cointegration ($p <= 0.05$) over the trailing 504 days, then check whether those same cointegrated and non-cointegrated pairs test as cointegrated over the following 504 days.
 
-The rolling OLS method sees half-life and hurst as potentially good filters. The Youden's J value stays so low because both filters keep very few trades.
-Both the rolling OLS half-life and hurst exponent measure how fast the spread reverts, it is possible that these pick somewhat the same trades.
+| Metric | Cointegration rate |
+| :--- | :---: |
+| **Cointegrated / Total Liquid Pairs** | 8.18% |
+| **Still Cointegrated / Previously Cointegrated** | 7.83% |
+| **Newly Cointegrated / Previously Non-Cointegrated** | 8.07% |
 
-The hedge-ratio stability filter keeps roughtly a quarter of pairs by construction. It shows a slight positive J for both models, which fits the idea that
-drifting hedge ratios are a result of structural breaks. It should be noted that the effect is small, and it is possibly noise.
+From this we see that cointegrated pairs have **0 out-of-sample persistence**. A pair that passes the Engle-Granger test in the trailing 2-year window has a **7.83%** chance of remaining cointegrated in the next 2-year window, which is slightly lower than the 8.07% rate at which previously non-cointegrated pairs become cointegrated. At an unadjusted $\alpha = 0.05$ cutoff across hundreds of pairs, the test's 8.18% hit rate is **only marginally above the 5% false-positive rate** expected by chance. Past Engle-Granger cointegration thus has no predictive edge for future cointegration.
 
-The cointegration filter is close to useless which is surprising considering the amount of litterature describing the method. Almost
-all the pairs that pass the filter are false positives, so it says almost nothing about whether a trade will revert.
+Because Engle-Granger cointegration does not persist out-of-sample in this universe, relying on it as a filter mostly selects noise rather than durable mean-reverting spreads.
 
-Combining the two best performing filters for each of the methods results in
-                                Kalman  Rolling OLS
-                            stab+hurst*    hl_hurst**
-Kept                              2670          173
-Dropped                           8363         3830
-Coverage                         24.2%         4.3%
-Kept break rate                  24.6%        38.7%
-Dropped break rate               28.0%        66.1%
-Kept - dropped break rate        -3.4%       -27.4%
-Breaks rejected (recall)         78.1%        97.4%
-False positive rate              74.9%        92.5%
-Youden's J                      +0.032       +0.050
-*Stability filter + hurst exponenet filter with threshold at 0.2
-** Halflife filter + hurst exponenet filter with threshold at 0.4
+To reproduce this test see presets/cointegration_persistence.py
 
-Combining the two best filters for each method does not improve on the best individual filter. For rolling OLS, half-life and Hurst
-select the same trades in 71% of cases, however discarding the 29% different trades drops the kept break rate to 34.5%. For the Kalman
-filter the combination has a slightly improved kept break rate compared to the baseline. Counterintuitively an analysis of the rolling OLS filtered trades show that, the filtered rolling OLS trades does not earn more than the unfiltered ones. This is due to calmer spreads paying less as their divergence is smaller.
+#### Pair-Selection Filters
+To test whether standard pair-selection filters actually separate mean-reverting trades from 126-day stoploss breaks, we run an uncapped simulation across all liquid pairs ($>= \$10000000$ daily dollar volume) and evaluate each resolved trade by whether it would have passed each filter at entry, if it would earn money, and if it reverted or triggered the stoploss.
 
-In conclusion no filter reliably seperates reversions from structural breaks in the spread. However the half-life and hurst pickout a subset
-of spreads that break less in the rolling ols model.
+**Filters tested:**
+- coint: Engle-Granger cointegration ($p <= 0.05$, no FDR).
+- near_size: Mean daily dollar volume of the two tickers within $3$ times of each other.
+- hl: Spread mean-reversion half-life between 2 and 15 trading days.
+- ret_corr / px_corr: Pearson correlation $> 0.70$ on daily log-returns or log-prices.
+- hurst: Spread Hurst exponent below threshold (0.40 for Rolling OLS, 0.20 for Kalman. It is lowered for Kalman because its adaptive hedge ratio absorbs slow drift and dampens estimated Hurst exponents, matching $~13%$ coverage across both models).
+- hedge_rat_stab: Pairs in the bottom 50% of both hedge-ratio volatility ($\sigma_\beta / |\bar{\beta}|$) and daily hedge-ratio movement.
+- stab_hurst: hedge_rat_stab and hurst applied together.
+- hl_hurst: hl and hurst applied together.
 
-**Pair ranking methods**
-Tracking the gross return of each possible trade under the assumption of no cost, we can compare how each model would rank the pairs and the
-returns.
-Kalman Filter                      rank_ssd rank_zero_crossings rank_expt_profit rank_hurst_exp
-Trades Q1 (highest ranked)             2317                2562             1787           2607
-Trades Q2                              2267                2437             2213           2441
-Trades Q3                              2252                2190             2254           2211
-Trades Q4                              2183                2069             2345           2043
-Trades Q5 (lowest ranked)              2014                1775             2327           1731
-Average return Q1 (highest ranked)   +0.32%              +0.32%           -0.79%         +0.43%
-Average return Q2                    +0.62%              +0.29%           +0.89%         +0.35%
-Average return Q3                    +0.38%              +0.38%           +0.43%         +0.12%
-Average return Q4                    +0.76%              +0.76%           +0.94%         +0.91%
-Average return Q5 (lowest ranked)    +0.20%              +0.62%           +0.52%         +0.55%
-Median return Q1 (highest ranked)    +2.28%              +2.25%           +2.96%         +2.29%
-Median return Q2                     +2.51%              +2.34%           +2.69%         +2.36%
-Median return Q3                     +2.57%              +2.62%           +2.51%         +2.58%
-Median return Q4                     +2.58%              +2.84%           +2.40%         +2.87%
-Median return Q5 (lowest ranked)     +2.77%              +2.89%           +2.29%         +2.91%
-Stoploss rate Q1 (highest ranked)     27.8%               23.5%            30.6%          23.4%
-Stoploss rate Q2                      27.5%               25.3%            26.0%          24.3%
-Stoploss rate Q3                      26.6%               27.5%            26.7%          28.3%
-Stoploss rate Q4                      27.0%               29.0%            25.1%          29.7%
-Stoploss rate Q5 (lowest ranked)      27.1%               32.6%            27.8%          32.8%
+**Rolling OLS** (3175 trades - baseline stoploss rate: 62.4%):
 
-In the Kalman filter it is evident that the ssd ranking effectively does nothing meaningful as the average returns and stoploss rate stay
-relatively consistent even if noisy.
-The median return for all the rankings generally match the volatility of the quintile, as the median sorts away the big losses from the large risks.
-The zero crossings ranking and hurst exponent effectively ranks the least volatile spreads highest whereas the expected profit ranking does the opposite;
-This is evident in both the medians and stoploss rates of the methods. The kalman filter produces very fat tailed return distribution where the mean
-is far below the median, this suggests that structural breaks hurt this model a lot.
+| Metric | coint | near_size | hl | ret_corr | px_corr | hurst | hedge_rat_stab | stab_hurst | hl_hurst |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Coverage** | 15.3% | 41.0% | 9.7% | 80.6% | 75.7% | 13.0% | 38.9% | 5.7% | 6.6% |
+| **Stoploss rate (kept)** | 58.0% | 62.0% | 45.1% | 62.5% | 63.8% | 51.8% | 55.6% | 52.8% | 42.8% |
+| **Stoploss Δ (kept − dropped)** | -5.2% | -0.8% | -19.2% | +0.5% | +5.5% | -12.2% | -11.1% | -10.2% | -21.0% |
+| **Youden's J** | +0.029 | +0.008 | +0.072 | -0.003 | -0.043 | +0.059 | +0.113 | +0.023 | +0.055 |
+| **Avg gross returns (kept)** | +0.36% | +0.88% | +2.36% | +1.01% | +0.92% | +0.77% | +1.28% | +0.77% | +2.20% |
 
-rolling OLS                        rank_ssd rank_zero_crossings rank_expt_profit rank_hurst_exp
-Trades Q1 (highest ranked)              995                 532              340           1250
-Trades Q2                               851                 455              510            929
-Trades Q3                               821                 381              614            754
-Trades Q4                               717                 376              744            606
-Trades Q5 (lowest ranked)               619                 313             1224            464
-Average return Q1 (highest ranked)   +0.78%              +1.14%           +4.14%         +1.41%
-Average return Q2                    +1.56%              +1.61%           +2.64%         +1.35%
-Average return Q3                    +1.64%              +1.00%           +1.05%         +0.93%
-Average return Q4                    +2.08%              +1.18%           +1.56%         +1.99%
-Average return Q5 (lowest ranked)    +2.08%              +1.86%           +1.03%         +2.84%
-Median return Q1 (highest ranked)    +1.94%              +3.47%           +2.13%         +3.02%
-Median return Q2                     +2.34%              +3.71%           +2.44%         +2.12%
-Median return Q3                     +2.61%              +2.25%           +2.33%         +1.20%
-Median return Q4                     +3.28%              +2.02%           +2.95%         +2.51%
-Median return Q5 (lowest ranked)     +1.54%              +2.78%           +2.82%         +1.58%
-Stoploss rate Q1 (highest ranked)     61.5%               49.6%            81.8%          55.4%
-Stoploss rate Q2                      63.1%               55.4%            71.4%          64.6%
-Stoploss rate Q3                      64.1%               60.1%            66.8%          67.2%
-Stoploss rate Q4                      67.9%               63.3%            63.8%          71.8%
-Stoploss rate Q5 (lowest ranked)      70.4%               62.6%            56.2%          78.2%
+**Kalman Filter** (7974 trades - baseline stoploss rate: 35.8%):
 
-For the rolling OLS the behavior is quite different than the Kalman filter. Generally the stoploss rate rises along the average returns,
-this could indicate that the rolling OLS spread reverts slowly, so many trades hit the timestop in the middle of a reversion. For this model the
-stop-loss measure is thus a poor measurement of losing trades, as a stoploss only loses 2.3% on average while a reversion earns 8.6%, while the kalman filter loses 7.9% per break. This i suspect (not tested) to be due to the different adaptability speeds of the filters.
-Average returns increase as voltility increases, the rankings sort the pairs by spread volatility in the same way as for the kalman filter.
-The expected profit ranking has a very high Q1 average return, however this comes from a small number of large winners.
-It is in this section where the suvivorship bias of the universe is extremely visible, as the expected profit Q1 ranking is a bet that stressed banks will recover. Since we only include banks that have not failed, the banks recovering is biased severely upwards. The expected profit top quantile is dependent on these types of trades to turn a profit.
+| Metric | coint | near_size | hl | ret_corr | px_corr | hurst | hedge_rat_stab | stab_hurst | hl_hurst |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Coverage** | 9.5% | 41.5% | 91.8% | 76.5% | 62.7% | 13.3% | 29.1% | 1.5% | 11.1% |
+| **Stoploss rate (kept)** | 38.2% | 34.6% | 35.2% | 36.8% | 36.7% | 25.7% | 35.4% | 28.9% | 24.7% |
+| **Stoploss Δ (kept − dropped)** | +2.7% | -2.0% | -6.7% | +4.1% | +2.5% | -11.7% | -0.5% | -7.0% | -12.5% |
+| **Youden's J** | -0.010 | +0.021 | +0.022 | -0.032 | -0.026 | +0.059 | +0.005 | +0.005 | +0.054 |
+| **Avg gross returns (kept)** | +0.66% | +0.81% | +0.62% | +0.39% | +0.47% | +0.70% | +0.80% | +0.20% | +0.92% |
 
-The expected profit Q1 is backtested with the realistic costs to emphasize the crisis recovery bet:
+Engle-Granger cointegration (coint) shows near-zero or negative separation, under Kalman, cointegrated pairs hit the stoploss more often than rejected pairs. Both correlation filters (ret_corr, px_corr) perform worse than random across both models, and near_size has negligible effect. Under Rolling OLS, hedge-ratio stability (hedge_rat_stab) delivers the best overall separation at healthy coverage (38.9%), while half-life (hl) and Hurst (hurst) cut stoploss rates by 19.2% and 12.2%, respectively. Under Kalman, the adaptive hedge ratio keeps almost all spreads within the 2–15 day half-life window. This leaves the Hurst filter as the only individual filter with meaningful separation. Running half-life and Hurst together (hl_hurst) achieves the lowest stoploss rates in both models, though Youden's J stays roughly flat because coverage drops sharply. Combining stability and Hurst (stab_hurst) reduces coverage too far without improving separation. Under Rolling OLS, hl and hl_hurst nearly double the baseline gross return (+1.21%). Under Kalman, hl_hurst lifts average gross return by nearly 50% (+0.92% vs. +0.62% baseline).
 
-To rerun these calculations see presets/filter_rolling_ols_data.py and presets/filter_kalman_data.py
-                            and presets/filter_rolling_ols_data.py and presets/filter_rolling_ols_data.py
+#### Pair Ranking
+When more pairs pass the filter screening than the portfolio can hold, the ranking rule decides which pairs are traded. Using the same uncapped trade dataset as the pair selection setting, we bucket every resolved trade into quintiles based on its rank at entry.
 
-Conclusion:
-Cointegration does not persist nor does it work as a predictive measure of trade reversion. The rankings implemented act mostly as selectors based on spread volatility, not on pair trade quality. Whether the volitility ranking helps depends heavily on the model, the Kalman filter with the low hyperparameter suffers too large losses on breaks, whereas the slowly adaptible rolling OLS takes better advantage of the volaltility.
+- ssd: Ascending sum of squared deviations of normalized prices (baseline).
+- zero_crossings: Descending count of spread zero-crossings (minimum 12/year).
+- expt_profit: Descending estimated historical profit (trade_count × (2σ − trade_cost)).
+- hurst_exp: Ascending spread Hurst exponent (most mean-reverting first).
+- sigma: Ascending spread standard deviation (lowest volatility first).
 
 
-Outlook:
-This project opens several aveneus of further research. A natural one is expanding
-into more advanced statistical arbitrage methods like basket- and index arbitrage.
-A somewhat (cite clegg and krauss) novel approach is attempting to find non-cointegrated approaches to statsitical
-arbitrage, as several studies (needs citations) have indicated doubt in the cointegration paradigm.
-Finally one might find greater success trading with a simple model like this in different markets, such as
-the intraday market or commodities.
+The below tables show Avg gross return **(stoploss rate)**
 
-Replication:
-To replicate any specific calculations, copy contents of the file referenced in the section, it will be in presets/.
-Put the contents of the file in settings.py and run main.py.
+**Rolling OLS** (baseline avg gross return: **+1.21%**, stoploss rate: **62.4%**):
+| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Q1 (best)** | +1.10% *(58.9%)* | **+1.70% *(48.2%)*** | **+2.06% *(82.5%)*** | +1.17% *(53.2%)* | +1.47% *(50.8%)* |
+| **Q2** | +1.73% *(60.0%)* | +1.74% *(56.1%)* | +2.11% *(67.2%)* | +1.27% *(59.2%)* | +0.95% *(65.6%)* |
+| **Q3** | +0.99% *(61.4%)* | +0.56% *(64.2%)* | +1.99% *(59.2%)* | +0.71% *(66.5%)* | +1.20% *(70.6%)* |
+| **Q4** | +1.48% *(65.9%)* | +1.25% *(62.4%)* | +1.32% *(61.4%)* | +1.29% *(73.5%)* | -0.09% *(83.1%)* |
+| **Q5 (worst)** | +0.47% *(71.8%)* | +0.72% *(65.6%)* | +0.82% *(59.5%)* | +2.07% *(74.4%)* | +3.15% *(91.9%)* |
 
-Note on .data/:
-The data is attempted to be read from the expected file names if the folder exists.
-When chaning the universe in settings delete the folder and the data will be downloaded.
-If you do not delete the folder the program will continue to run stale data.
-Any days where any ticker is missing data is deleted. Therefore, you should double check that
-any new tickers have not been included, as they essentially wipes out the history of the ticker universe
-until the new ticker(s) price history starts.
+**Kalman Filter** (baseline avg gross return: **+0.62%**, stoploss rate: **35.8%**):
+| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Q1 (best)** | +0.34% *(36.9%)* | +0.35% *(29.8%)* | +0.44% *(36.3%)* | +0.46% *(30.4%)* | +0.56% *(30.2%)* |
+| **Q2** | +0.67% *(35.2%)* | +0.50% *(33.8%)* | +0.77% *(35.8%)* | +0.28% *(33.4%)* | +0.80% *(33.6%)* |
+| **Q3** | +1.07% *(34.3%)* | +0.76% *(35.6%)* | +0.84% *(35.5%)* | +0.48% *(37.0%)* | +0.92% *(36.9%)* |
+| **Q4** | +0.73% *(34.4%)* | +0.95% *(39.4%)* | +0.67% *(34.4%)* | +0.99% *(39.2%)* | +0.60% *(41.1%)* |
+| **Q5 (worst)** | +0.27% *(38.3%)* | +0.64% *(44.7%)* | +0.33% *(36.8%)* | +1.17% *(43.7%)* | -0.28% *(46.0%)* |
 
-References
-[1] B. H. Do and R. W. Faff, "Does Simple Pairs Trading Still Work?," Financial Analysts Journal, vol. 66, no. 4, pp. 83–95, Jul./Aug. 2010.
-[2] D. P. Palomar, Portfolio Optimization: Theory and Application. Cambridge, U.K.: Cambridge Univ. Press, 2025.
-[3] C. Krauss, "Statistical Arbitrage Pairs Trading Strategies: Review and Outlook," Journal of Economic Surveys, vol. 31, no. 2, pp. 513–545, Apr. 2017.
-[4] M. Clegg, "On the Persistence of Cointegration in Pairs Trading," SSRN Working Paper No. 2491201, Jan. 2014.
+The filters 'zero_crossings', 'hurst_exp', and 'sigma' all sort stoploss rates cleanly from Q1 to Q5 in both models, however the filters do not sort the average gross returns.
+Pairs that rank highest on stability or mean reversion have tighter spreads and therefore smaller reversion payoffs, which offsets their lower stoploss rates. Conversely, expt_profit chases wider spreads producing the highest Q1 gross return under Rolling OLS (+2.06%) but also the worst stoploss rate (82.5%). Under Rolling OLS, zero_crossings provides the best overall balance, clearly outperforming the baseline ssd ranking. Under Kalman, no ranking lifts Q1 gross returns above the +0.62% baseline in every method, Q1 underperforms the middle quintiles.
 
-Known limitations not yet reported:
-- Pair selection is re-run every 21 days on overlapping 504-day windows, this impacts BH FDR severely.
+Both expt_profit Q1 and sigma Q5 pick the widest, most volatile spreads. On a huge divergence, even a partial rebound before the 126-day time stop often closes at a profit, roughly 60% of their stoploss exits still finish positive, while full reversions average +11% to +15%. In reality, the most volatile bank pairs are often stressed or failing banks. Because yfinance excludes delisted and bankrupt banks, every struggling bank in this dataset survived and eventually bounced back. Buying the beaten-down stock in a survivor-only dataset therefore harvests artificial rebounds while hiding the wipeouts. In live trading, these unstable pairs carry the worst crash risk and short-recall risk, so their apparent profits should be treated as a survivorship-bias artifact.
+
+Reproduce via presets/filter_rolling_ols_data.py, presets/filter_kalman_data.py
+
+### Applying the analysis
+The previous analysis sections imply that the most profitable settings would be the literature based parameters. The filter analysis suggests two approaches: Using the sigma ranking sorted by decending while the hl_hurst filter sorts out the worst breaks, and using the zero_crossings ranking. These two ranking/filter pairs respectively attempt to capture the most profitable pairs and the most surely mean-reverting pairs.
+
+#### In-sample
+
+Both approaches were evaluated in-sample over 2,562 trading days (late 2013 through 2024, following the initial warm-up period) using the literature-based parameters: a 504-day lookback and pair-finding window, a 21-day retest interval, entry/exit thresholds of $z = 2.0 / 0.0$, a 126-day time stop, and a maximum of 3 concurrent pairs.
+
+| Strategy Configuration | Trades | Win Rate (net) | Profit Factor | Avg P&L ($) | CAGR | Max DD | Sharpe (excl. int.) | Sharpe (incl. int.) | Calmar | SPY Alpha (excl. int., $t$) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Sigma (desc.) + hl_hurst - Rolling OLS** | 62 | 74.2% | 2.48 | 844.07 | 4.18% | 12.51% | 0.60 | 0.51 | 0.33 | +3.68% (1.82) |
+| **Sigma (desc.) + hl_hurst - Kalman** | 104 | 80.8% | 1.26 | 194.20 | 1.14% | 28.82% | 0.17 | 0.07 | 0.04 | -0.37% (-0.13) |
+| **Most zero_crossings - Rolling OLS** | 76 | 61.8% | 1.25 | 202.29 | 1.11% | 20.64% | 0.17 | 0.06 | 0.05 | -0.03% (-0.01) |
+| **Most zero_crossings - Kalman** | 104 | 66.3% | 1.00 | 3.09 | 0.06% | 21.03% | 0.05 | -0.08 | 0.00 | -0.10% (-0.05) |
+
+**Sigma (descending) + hl_hurst filter**
+This configuration delivers a clear improvement over the baseline, where both Rolling OLS and the Kalman filter ended with negative P&L excluding interest. Rolling OLS generates $51,698 in P&L excluding interest (5.08% yearly return on total equity, 7.37% on average gross deployed), maintains a relatively contained 12.51% maximum drawdown, and steadily outperforms the risk-free rate over the 10-year period. It also shows low market and sector exposure ($\beta \approx 0.05\text{--}0.06$ against SPY, KBE, and KRE) while producing positive annualized alpha of ~3.7% excluding interest that approaches statistical significance ($t = 1.82$ against SPY, $t = 1.91$ against KBE, and $t=1.92$ against KRE).
+
+By contrast, the Kalman filter under the same rules achieves a higher net win rate (80.8% vs. 74.2%) but suffers from severe losses. In 2023 a 28.82% drawdown wipes out most of its gains, leaving it barely above the risk-free rate by 2024 with a Sharpe ratio of 0.17 excluding interest.
+
+**zero_crossings ranking**
+Prioritizing frequent mean reversion via zero_crossings without the half-life and Hurst filters underperforms significantly. Both models spend nearly 100% of their time in the market with high average gross exposure (~98–99%) and longer average holding periods (70.0 days for Kalman; 92.8 days for Rolling OLS), which inflates borrow costs ($2,515–$2,622) without generating sufficient spread profit to compensate. The Kalman filter effectively breaks even ($639 P&L excluding interest, 0.06% CAGR, negative Sharpe including interest), while Rolling OLS manages only a 1.11% CAGR, a 20.64% maximum drawdown, and an alpha that is statistically insignificant from zero across all benchmarks.
+
+**Capital deployment**
+Notably, the top-performing Rolling OLS configuration maintains an average gross exposure of 58.6% despite being in the market 90.5% of the time, indicating that all three pair slots are not filled simultaneously most of the time. This reflects the selectivity of the hl_hurst filter: restricting entries to pairs with strong mean-reversion characteristics and potential returns. Deployed capital earns significant returns (7.37% annualized return on average gross deployed, excluding interest), while unallocated cash continues to accrue interest. One could argue that max_pairs should be set to 2 to fix this.
+
+Overall, the in-sample results indicate that filtering for mean-reversion quality while ranking for profit potential is substantially more effective than the baseline and ranking by the most safe pairs, with **Rolling OLS** providing far better drawdown control and risk-adjusted returns than the Kalman filter.
+
+For replication of these results see presets/analysis_filter_bet.py and presets/analysis_zero_crossings.py
+
+#### Out-of-sample
+
+The top-performing in-sample configuration, Rolling OLS with sigma (descending) ranking and the hl_hurst filter, was evaluated out-of-sample over 742 trading days (2024 through December 2026, following the 504-day warm-up period starting in late 2021).
+
+//// INDSÆT billede
+
+| Period | Trades | Win Rate (net) | Profit Factor | Avg P&L ($) | CAGR | Max DD | Sharpe (excl. int.) | Sharpe (incl. int.) | Calmar | Time in Market |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **In-sample (2014–2024)** | 62 | 74.2% | 2.48 | 844.07 | 4.18% | 12.51% | 0.60 | 0.51 | 0.33 | 90.5% |
+| **Out-of-sample (2024–2026)** | 7 | 71.4% | 2.64 | 714.76 | 1.09% | 5.76% | 0.31 | -0.03 | 0.19 | 29.6% |
+
+At the portfolio level, out-of-sample performance appears a lot worse than in-sample. The strategy delivers $3,234 in P&L excluding interest over three years, a 0.31 Sharpe ratio excluding interest, and statistically insignificant positive alpha across benchmarks. However, this drag is driven by low activity rather than a breakdown of the underlying edge. Across the 7 trades executed, trade-level quality closely mirrors the in-sample results: net win rate, profit factor, average net P&L per trade, and average holding period is nearly identical to the in-sample trades. All 5 winning trades exited by mean reversion, while both losing trades were closed by the 126-day abs_time_stoploss.
+
+The strategy took zero trades throughout 2024 and 2025, with all 7 trades occurring in 2026 (beginning January 21, 2026). As a result, time in market dropped to 29.6% compared to 90.5% in-sample. This two year trading stop is a consequence of the 504-day rolling pair-finding window combined with using strict mean-reversion filters (hl_hurst) in a single-sector universe. The 2023 regional banking crisis introduced structural breaks and trending dislocations that remained inside the 2-year lookback window through 2024–2025, causing the filter to reject candidate pairs until spreads normalized.
+
+Overall, the out-of-sample test validates the robustness of the hl_hurst + sigma selection logic when qualifying pairs exist. It also exposes a limitation of the current setup, as the strategy can have idle capital for extended periods following a sector-wide market shock.
+
+### Conclusion
+The literature standard pairs trading methodology is unprofitable under both Rolling OLS and the proposed Kalman filter, with losses driven by structural breaks and non-persistent Engle-Granger cointegration rather than transaction costs. The Kalman filter improves the stoploss-rate however suffers worse drawdowns. Switching to a half-life and Hurst filter (hl_hurst) ranked by descending spread volatility (sigma) made Rolling OLS profitable in-sample (4.18% CAGR, 0.60 Sharpe excl. interest) and preserved trade quality out-of-sample, though the 504-day lookback left capital idle through 2024–2025 after the 2023 banking crisis. Still, these results are strictly an upper bound, as the data is survivorship biased. After accounting for the suvivorship bias and shorting availability during a market crisis, it is doubtful if this methodology remains profitable.
+
+### Outlook:
+This project naturally opens several aveneus of further research. Applying the hl_hurst + sigma framework across multiple sectors would prevent idle capital after single-sector shocks. Retesting on non-survivorship biased data with realistic borrow and recall constraints is needed to verify whether descending sigma retains its edge. Lastly, moving to basket or index arbitrage, or applying this framework to intraday equities, ETFs, or commodities, could offer more profitable mean reversions.
+
+## Replication
+To replicate any specific experiment, copy the contents of the referenced preset file from presets/ into settings.py and run main.py.
+
+**Note on .data/:** Historical price and rate data are loaded from .data/ if the folder exists. When changing the ticker universe in settings.py, delete .data/ so fresh data are downloaded. Any trading day where a ticker has missing data is dropped across the universe, so verify that newly added tickers do not truncate the available history.
+
+## References
+[1] B. H. Do and R. W. Faff, "Does Simple Pairs Trading Still Work?," *Financial Analysts Journal*, vol. 66, no. 4, pp. 83–95, Jul./Aug. 2010.
+[2] D. P. Palomar, *Portfolio Optimization: Theory and Application*. Cambridge, U.K.: Cambridge Univ. Press, 2025.
+[3] C. Krauss, "Statistical Arbitrage Pairs Trading Strategies: Review and Outlook," *Journal of Economic Surveys*, vol. 31, no. 2, pp. 513–545, Apr. 2017.
+[4] M. Clegg, "On the Persistence of Cointegration in Pairs Trading," *SSRN Working Paper No. 2491201*, Jan. 2014.
+[5] E. Gatev, W. N. Goetzmann, and K. G. Rouwenhorst, "Pairs Trading: Performance of a Relative-Value Arbitrage Rule," *The Review of Financial Studies*, vol. 19, no. 3, pp. 797–827, Fall 2006.
+[6] H. Rad, R. K. Y. Low, and R. Faff, "The profitability of pairs trading strategies: distance, cointegration and copula methods," *Quantitative Finance*, vol. 16, no. 10, pp. 1541–1558, Oct. 2016.
+
+Known limitations not reported in text:
+- Pair selection is re-run every 21 days on overlapping 504-day windows, this impairs BH FDR severely.

@@ -3,6 +3,9 @@ import pandas as pd
 import json
 import matplotlib.pyplot as plt
 
+from statsmodels.api import OLS
+from joblib import Memory
+
 from modules.backtest import portfolio, sharpe_ratio
 from modules.data import download_data, get_data, download_rates, get_rates, download_benchmarks, get_benchmarks
 from modules.z_score import get_trade_data
@@ -10,8 +13,10 @@ from modules.find_pairs import find_pairs
 from modules.cointegration import calc_coint, significant_pairs
 from settings import Settings
 
+memory = Memory("./cache", verbose=0)
 
 #In a function in case we want to do a parameter sweep
+@memory.cache
 def start_main_loop(close_data_raw, open_data_raw, volume_data,
                close_data, settings, dates):
     train_time = settings.train_time
@@ -57,7 +62,7 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
         tradeable |= (z_curr * z_prev <= 0) # from stack overflow, when z-score crosses/touches zero
         diverging = np.abs(z_curr) > z_score_threshold
         can_enter = tradeable.copy()
-        armed &= ~diverging
+        tradeable &= ~diverging
 
 
         trade_portfolio.update_interest(last_close, today)
@@ -180,10 +185,12 @@ if __name__ == "__main__":
 
     elif settings.calculation_type == "kalman_comparison":
         settings.method = "rolling_OLS"
+        settings.hurst_limit = 0.40
         rolling_ols_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                      close_data, settings, dates)
         settings.method = "Kalman"
         settings.init_time = 504
+        settings.hurst_limit = 0.20
         kalman_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                      close_data, settings, dates)
         print("---KALMAN METRICS---")
@@ -220,14 +227,28 @@ if __name__ == "__main__":
         plt.close(fig)
 
     elif settings.calculation_type == "kalman_parameter_gridsearch":
-        times = [756, 615, 500, 331, 269, 219, 178, 145, 118, 96, 78, 63]
-        hyperparameters = [7.00e-6, 1.06e-5, 1.60e-5, 3.66e-5, 5.53e-5, 8.37e-5, 1.27e-4, 1.91e-4, 2.89e-4, 4.37e-4, 6.61e-4, 1.00e-3] # log spaced to allow for more breadth (adaptability is nonlinear in a)
+        def daily_pnl_hac(trade_portfolio):
+            # really sketchy way of doing newey west t-stat estimation
+            # finds the mean by: y_t = \beta * 1 +\epsilon
+            # then tests against the null hyptothesis of: \beta = 0
+            daily_pnl = trade_portfolio.equity_no_int_curve.diff().dropna()
+            if len(daily_pnl) < 2 or daily_pnl.std() == 0: return (np.nan, np.nan)
+            lags = int(4 * (len(daily_pnl) / 100) ** (2 / 9))
+            fit = OLS(daily_pnl.to_numpy(), np.ones(len(daily_pnl))).fit(cov_type="HAC", cov_kwds={"maxlags": lags})
+            return fit.tvalues[0], fit.pvalues[0]
+
+        times = [960, 731, 557, 424, 323, 246, 187, 143, 109, 83, 63]
+        hyperparameters = [1.87e-6, 3.51e-6, 6.58e-6, 1.23e-5, 2.31e-5, 4.33e-5, 8.11e-5, 1.52e-4, 2.85e-4, 5.34e-4, 1.00e-3] # changes adaptability nonlinearly, therefore we do a nonlinear grid
         zs = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25]
         time_stop = [10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 230, 250]
-        init_z = pd.DataFrame(index = times)
-        init_stop = pd.DataFrame(index = times)
-        a_z = pd.DataFrame(index = hyperparameters)
-        a_stop = pd.DataFrame(index = hyperparameters)
+        init_z_tval = pd.DataFrame(index = times)
+        init_z_pval = pd.DataFrame(index = times)
+        init_stop_tval = pd.DataFrame(index = times)
+        init_stop_pval = pd.DataFrame(index = times)
+        a_z_tval = pd.DataFrame(index = hyperparameters)
+        a_z_pval = pd.DataFrame(index = hyperparameters)
+        a_stop_tval = pd.DataFrame(index = hyperparameters)
+        a_stop_pval = pd.DataFrame(index = hyperparameters)
         init_z_trades = pd.DataFrame(index = times)
         init_stop_trades = pd.DataFrame(index = times)
         a_z_trades = pd.DataFrame(index = hyperparameters)
@@ -240,12 +261,15 @@ if __name__ == "__main__":
                 settings.z_score_threshold = _z
                 trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                              close_data, settings, dates)
-                init_z.loc[_init_time, _z] = sharpe_ratio(trade_portfolio.equity_curve.pct_change(),trade_portfolio.risk_free_rates)
+                tval, pval = daily_pnl_hac(trade_portfolio)
+                init_z_tval.loc[_init_time, _z] = tval
+                init_z_pval.loc[_init_time, _z] = pval
                 init_z_trades.loc[_init_time, _z] = len(trade_portfolio.trade_log)
             print(f"{indx+1}/{len(times)}")
         print("init_z")
-        print(init_z)
-        init_z.to_csv("init_z.csv")
+        print(init_z_tval)
+        init_z_tval.to_csv("init_z.csv")
+        init_z_pval.to_csv("init_z_pval.csv")
         init_z_trades.to_csv("init_z_trades.csv")
         settings = Settings()
         settings.method = "rolling_OLS"
@@ -256,12 +280,15 @@ if __name__ == "__main__":
                 settings.abs_time_max_days = _stop
                 trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                              close_data, settings, dates)
-                init_stop.loc[_init_time, _stop] = sharpe_ratio(trade_portfolio.equity_curve.pct_change(),trade_portfolio.risk_free_rates)
+                tval, pval = daily_pnl_hac(trade_portfolio)
+                init_stop_tval.loc[_init_time, _stop] = tval
+                init_stop_pval.loc[_init_time, _stop] = pval
                 init_stop_trades.loc[_init_time, _stop] = len(trade_portfolio.trade_log)
             print(f"{indx+1}/{len(times)}")
         print("init_stop")
-        print(init_stop)
-        init_stop.to_csv("init_stop.csv")
+        print(init_stop_tval)
+        init_stop_tval.to_csv("init_stop.csv")
+        init_stop_pval.to_csv("init_stop_pval.csv")
         init_stop_trades.to_csv("init_stop_trades.csv")
         settings = Settings()
         settings.method = "Kalman"
@@ -272,12 +299,15 @@ if __name__ == "__main__":
                 settings.z_score_threshold = _z
                 trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                              close_data, settings, dates)
-                a_z.loc[_a, _z] = sharpe_ratio(trade_portfolio.equity_curve.pct_change(),trade_portfolio.risk_free_rates)
+                tval, pval = daily_pnl_hac(trade_portfolio)
+                a_z_tval.loc[_a, _z] = tval
+                a_z_pval.loc[_a, _z] = pval
                 a_z_trades.loc[_a, _z] = len(trade_portfolio.trade_log)
             print(f"{indx+1}/{len(hyperparameters)}")
         print("a_z")
-        print(a_z)
-        a_z.to_csv("a_z.csv")
+        print(a_z_tval)
+        a_z_tval.to_csv("a_z.csv")
+        a_z_pval.to_csv("a_z_pval.csv")
         a_z_trades.to_csv("a_z_trades.csv")
         settings = Settings()
         settings.method = "Kalman"
@@ -288,12 +318,15 @@ if __name__ == "__main__":
                 settings.abs_time_max_days = _stop
                 trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                              close_data, settings, dates)
-                a_stop.loc[_a, _stop] = sharpe_ratio(trade_portfolio.equity_curve.pct_change(),trade_portfolio.risk_free_rates)
+                tval, pval = daily_pnl_hac(trade_portfolio)
+                a_stop_tval.loc[_a, _stop] = tval
+                a_stop_pval.loc[_a, _stop] = pval
                 a_stop_trades.loc[_a, _stop] = len(trade_portfolio.trade_log)
             print(f"{indx+1}/{len(hyperparameters)}")
         print("a_stop")
-        print(a_stop)
-        a_stop.to_csv("a_stop.csv")
+        print(a_stop_tval)
+        a_stop_tval.to_csv("a_stop.csv")
+        a_stop_pval.to_csv("a_stop_pval.csv")
         a_stop_trades.to_csv("a_stop_trades.csv")
 
 
@@ -417,10 +450,12 @@ if __name__ == "__main__":
         settings_12 = deepcopy(settings_1); settings_12.pair_ranking = "zero_crossings"
         settings_13 = deepcopy(settings_1); settings_13.pair_ranking = "expt_profit"
         settings_14 = deepcopy(settings_1); settings_14.pair_ranking = "hurst_exp"
+        settings_15 = deepcopy(settings_1); settings_15.pair_ranking = "sigma"
         order_of_rankings = {"ssd"                 : settings_11,
                              "zero_crossings"      : settings_12,
                              "expt_profit"         : settings_13,
-                             "hurst_exp"           : settings_14
+                             "hurst_exp"           : settings_14,
+                             "sigma"               : settings_15
                              }
         filter_dict = {}
         ranking_dict = {}
@@ -437,6 +472,13 @@ if __name__ == "__main__":
                 signal_date, fill_price = today, close_data_raw.iloc[split_indx]
             sig_row = split_indx - 1 if settings.buy_delay else split_indx
             z_row = z_scores.iloc[sig_row]
+            if split_indx == start_time:
+                tradeable = np.zeros(z_arr.shape[1], dtype=bool)
+            z_curr, z_prev = z_arr[sig_row], z_arr[sig_row - 1]
+            tradeable |= (z_curr * z_prev <= 0) # from stack overflow, when z-score crosses/touches zero
+            diverging = np.abs(z_curr) > z_score_threshold
+            can_enter = tradeable.copy()
+            tradeable &= ~diverging
 
             to_be_closed = []
             now = dates.get_loc(signal_date)
@@ -516,6 +558,8 @@ if __name__ == "__main__":
                 z_score = z_arr[sig_row, col]
                 hedge_ratio = beta_arr[sig_row, col]
                 if pd.isna(z_score) or pd.isna(hedge_ratio):
+                    continue
+                if not can_enter[col]:
                     continue
                 if hedge_ratio < settings.min_max_hedgeratio[0] or hedge_ratio > settings.min_max_hedgeratio[1]:
                     continue

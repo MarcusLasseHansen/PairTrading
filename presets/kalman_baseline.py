@@ -2,15 +2,14 @@
 
 class Settings:
     # possible types of calculations
-    # "ablation", "sensitivty", "backtest"
-    # for an ablation table, sensitivity analysis, and backtest
+    # "kalman_comparison", "kalman_parameter_gridsearch", "backtest", "cointegration_persistence", and "filter_prediction_data_gen"
     calculation_type = "backtest"
     num_threads = -1 # number of cpu threads to use for cointegration calculations, -1 for all of them
     #############################
     #------z_score parameters---#
     #############################
     init_time =  504 #How long the rolling_OLS look-back window runs, for kalman it is the how long the filter is allowed to "warm up" before it starts outputting z-scores
-    _train_time = None
+    _train_time = 504
     @property
     def train_time(self):
         #look-back window in rows for the rolling window used in z-score standardization in rolling_OLS
@@ -26,7 +25,7 @@ class Settings:
     #--pairfinding parameters---#
     #############################
     retest_time = 21 #How often we attempt to find pairs to trade
-    _pair_find_period = None
+    _pair_find_period = 504 # Litterature suggests cointegration has power at this lengthscale
     @property
     def pair_find_period(self):
         #The size of the rolling window in which we attempt to find pairs to trade
@@ -35,6 +34,15 @@ class Settings:
     @pair_find_period.setter
     def pair_find_period(self, value):
         self._pair_find_period = value
+    _start_time = 960+504 # The longest we will do robustness scan over + pair_find time
+    @property
+    def start_time(self):
+        #The size of the rolling window in which we attempt to find pairs to trade
+        return self.init_time if self._start_time is None else self._start_time
+
+    @start_time.setter
+    def start_time(self, value):
+        self._start_time = value
     max_pairs = 3 #How many pairs we can trade at a time
     z_score_threshold = 2.0 #z-score threshold before we attempt trading
     z_score_exit = 0.0 #at what z-score do we exit a pair
@@ -48,7 +56,7 @@ class Settings:
     max_half_life = 15 #days
     ret_corr = False #Should we filter on the (pearson) correlation of the returns of prices
     px_corr = False #Should we filter on the (pearson) correlation of the log prices directly (Pre‑selection in cointegration‑based pairs trading Marianna Brunetti1 · Roberta De Luca2)
-    min_corr = 0.5
+    min_corr = 0.7
     coint = True #Only use pairs that are cointegrated?
     coint_method = "eg" # "eg" : Engle-Granger cointegration test -  "johan" : Johansen cointegration test
     #It should be noted that Johansen is much less strict than eg as it might find a cointegration vector that isn't the vector the pair trades
@@ -56,14 +64,14 @@ class Settings:
     eg_coint_alpha = 0.05 #Cointegration p-value cutoff for "eg" (raw when FDR=OFF, else just the target)
     johan_coint_alpha = 1 # 0: equivalent to eg: 0.10 - 1: equiv to 0.05 - 2: equiv to 0.01 --- note that johansen is less strict than EG
     hurst_filter = False #Should we use a hurst exponent to estimate if a time series is mean reverting (note: very finicky)
-    _hurst_lags = None
+    _hurst_max_lag = None
     @property
-    def hurst_lags(self):
-        return int(max(self.max_half_life*2, 20)) if self._hurst_lags is None else self._hurst_lags
+    def hurst_max_lag(self):
+        return int(self.pair_find_period/4) if self._hurst_max_lag is None else self._hurst_max_lag
 
-    @hurst_lags.setter
-    def hurst_lags(self, value):
-        self._hurst_lags = value
+    @hurst_max_lag.setter
+    def hurst_max_lag(self, value):
+        self._hurst_max_lag = value
     hurst_limit = 0.40
     hedge_ratio_stability_filter = False #Should the estimated hedge ratio be stable?
     hedge_ratio_stable_quantile = 0.50 #only keep the k (0.75=75% of the list) best pairs sorting by volitility of the hedge ratio
@@ -78,7 +86,9 @@ class Settings:
     #"expt_profit" - Calculating the expected profit has so far shown emperically (in my testing) to provide the best resiliance to volitile regimes, and it provides decent rankings in low-variance regiemes
     #Ramos-Requena et al. (2017): "hurst_exp" - I think this ends up doing the same as min_spread_movement and zero_crossings, however it is too sensitive and chaotic to tell
     #Rad, Low & Faff (2016): "ssd"
+    #"sigma" - variance
     pair_ranking = "ssd"
+    sigma_ranking_asc = True
     _zero_crossings_min = None
     @property
     def zero_crossings_min(self):
@@ -89,7 +99,7 @@ class Settings:
     def zero_crossings_min(self, value):
         self._zero_crossings_min = value
 
-    max_find_pairs = 999999 # The best k pairs from the ranked pair search are sent to the trading loop, found out this is basically useless unless we find a really good ranking method.
+    max_find_pairs = 999999 # The best k pairs from the ranked pair search are sent to the trading loop, found out this is basically useless unless we find a really good ranking.
 
     #############################
     #-----backtest parameters---#
@@ -118,6 +128,7 @@ class Settings:
     #############################
     #-----data parameters-------#
     #############################
+    fred_api_key = "XXX" # api key for stlouisfed.org
     start_date = "2008-01-01"
     end_date = "2024-01-01"
     benchmark_tickers = ["SPY", "KBE", "KRE"] #For alpha/beta

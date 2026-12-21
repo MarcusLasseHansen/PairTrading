@@ -30,7 +30,7 @@ def hurst(series, max_lag, q=1):
 
 def _validate_settings(settings):
     ranking = settings.pair_ranking
-    if ranking not in {"min_spread_movement", "pvalue", "zero_crossings", "hurst_exp", "expt_profit", "ssd"}:
+    if ranking not in {"min_spread_movement", "pvalue", "zero_crossings", "hurst_exp", "expt_profit", "ssd", "sigma"}:
         raise Exception(f"unknown pair_ranking {ranking}")
     if ranking == "pvalue" and not settings.coint:
         raise Exception("pvalue ranking requires coint to be enabled")
@@ -101,7 +101,9 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
 
     # 9. Ranking
     results = {}
-    sort_way = False if settings.pair_ranking in ("min_spread_movement","pvalue","hurst_exp", "ssd") else True #works for now, should probably rewrite
+    ranking_ways = ["min_spread_movement","pvalue","hurst_exp", "ssd"]
+    ranking_ways = ranking_ways + ["sigma"] if settings.sigma_ranking_asc else ranking_ways
+    sort_way = False if settings.pair_ranking in ranking_ways else True #works for now, should probably rewrite
     for ticker_x, ticker_y in pairs_to_trade:
         if settings.hl_filter and not valid_hl.at[ticker_x,ticker_y]:
             continue
@@ -147,6 +149,9 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
             #print(profit)
             if profit > 0:
                 results[(ticker_x, ticker_y)] = profit
+
+        elif settings.pair_ranking == "sigma":
+            results[(ticker_x, ticker_y)] = spreads[(ticker_x,ticker_y)].std()
 
     if settings.hl_filter or settings.halflife_time_stoploss:
         return {pair: float(hl_df.at[pair]) for pair in sorted(results, key=results.get, reverse=sort_way)[:settings.max_find_pairs]}

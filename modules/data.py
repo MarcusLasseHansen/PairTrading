@@ -1,6 +1,5 @@
 import yfinance as yf
 import os
-import io
 import pandas as pd
 import requests
 
@@ -65,7 +64,7 @@ def get_data():
 
 def download_rates(settings):
     """
-    Download the rates seireses from https://fred.stlouisfed.org/
+    Download the rates series from the FRED API (https://api.stlouisfed.org/)
 
     Parameters
     ----------
@@ -78,16 +77,23 @@ def download_rates(settings):
     if os.path.isfile("data/rates.csv"):
         return
 
+    key = settings.fred_api_key
+    
     rates = {}
     #DFF = FRED series for fed funds effective rate for USD
     #DGS3MO FRED series for 3-month T-bill (what i use as risk free rate)
     for name in ["DFF", "DGS3MO"]:
         try:
-            req = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv?id={}".format(name), timeout=30)#, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+            req = requests.get(
+                "https://api.stlouisfed.org/fred/series/observations",
+                params={"series_id": name, "api_key": key, "file_type": "json"},
+                timeout=30,
+            )
             req.raise_for_status()
-            temp_dat = pd.read_csv(io.StringIO(req.text), index_col=0, parse_dates=True, na_values=".")
-            rates[name] = pd.to_numeric(temp_dat.iloc[:, 0])
-        except (requests.RequestException, ValueError, IndexError) as error:
+            obs = pd.DataFrame(req.json()["observations"])
+            obs["date"] = pd.to_datetime(obs["date"])
+            rates[name] = pd.to_numeric(obs.set_index("date")["value"], errors="coerce")
+        except (requests.RequestException, ValueError, KeyError) as error:
             raise Exception("Download rates failed:", error)
     pd.DataFrame(rates).loc[settings.start_date:settings.end_date].to_csv("data/rates.csv")
 
