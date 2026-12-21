@@ -232,6 +232,7 @@ This project naturally opens several aveneus of further research. Applying the h
 
 ## Replication
 To replicate any specific experiment, copy the contents of the referenced preset file from presets/ into settings.py and run main.py.
+The ticker data used for in-sample and out-of-sample is in insample_data/ and oos_data/.
 
 **Note on .data/:** Historical price and rate data are loaded from .data/ if the folder exists. When changing the ticker universe in settings.py, delete .data/ so fresh data are downloaded. Any trading day where a ticker has missing data is dropped across the universe, so verify that newly added tickers do not truncate the available history.
 
