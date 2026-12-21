@@ -124,7 +124,7 @@ To test whether standard pair-selection filters actually separate mean-reverting
 - near_size: Mean daily dollar volume of the two tickers within $3$ times of each other.
 - hl: Spread mean-reversion half-life between 2 and 15 trading days.
 - ret_corr / px_corr: Pearson correlation $> 0.70$ on daily log-returns or log-prices.
-- hurst: Spread Hurst exponent below threshold (0.40 for Rolling OLS, 0.20 for Kalman. It is lowered for Kalman because its adaptive hedge ratio absorbs slow drift and dampens estimated Hurst exponents, matching $~13%$ coverage across both models).
+- hurst: Spread Hurst exponent below threshold (0.40 for Rolling OLS, 0.20 for Kalman. It is lowered for Kalman because its adaptive hedge ratio absorbs slow drift and dampens estimated Hurst exponents, matching $~13%$ coverage across both models). [7]
 - hedge_rat_stab: Pairs in the bottom 50% of both hedge-ratio volatility ($\sigma_\beta / |\bar{\beta}|$) and daily hedge-ratio movement.
 - stab_hurst: hedge_rat_stab and hurst applied together.
 - hl_hurst: hl and hurst applied together.
@@ -154,10 +154,10 @@ Engle-Granger cointegration (coint) shows near-zero or negative separation, unde
 #### Pair Ranking
 When more pairs pass the filter screening than the portfolio can hold, the ranking rule decides which pairs are traded. Using the same uncapped trade dataset as the pair selection setting, we bucket every resolved trade into quintiles based on its rank at entry.
 
-- ssd: Ascending sum of squared deviations of normalized prices (baseline).
-- zero_crossings: Descending count of spread zero-crossings (minimum 12/year).
+- ssd: Ascending sum of squared deviations of normalized prices (baseline). [5] [6]
+- zero_crossings: Descending count of spread zero-crossings (minimum 12/year). [1]
 - expt_profit: Descending estimated historical profit (trade_count × (2σ − trade_cost)).
-- hurst_exp: Ascending spread Hurst exponent (most mean-reverting first).
+- hurst_exp: Ascending spread Hurst exponent (most mean-reverting first). [7]
 - sigma: Ascending spread standard deviation (lowest volatility first).
 
 The below tables show Avg gross return *(stoploss rate)*
@@ -273,6 +273,7 @@ The ticker data used for in-sample and out-of-sample is in insample_data/ and oo
 
 [6] H. Rad, R. K. Y. Low, and R. Faff, "The profitability of pairs trading strategies: distance, cointegration and copula methods," *Quantitative Finance*, vol. 16, no. 10, pp. 1541–1558, Oct. 2016.
 
+[7] J. P. Ramos-Requena, J. E. Trinidad-Segovia, and M. Á. Sánchez-Granero, "Introducing Hurst exponent in pair trading," *Physica A: Statistical Mechanics and its Applications*, vol. 488, pp. 39–45, Dec. 2017.
 
 Known limitations not reported in text:
 - Pair selection is re-run every 21 days on overlapping 504-day windows, this impairs BH FDR severely.
