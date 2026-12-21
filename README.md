@@ -48,7 +48,7 @@ The universe consists of 87 US-listed banks spanning G-SIBs to regional and comm
 Methodology:
 To adapt the baseline strategy to a Kalman filter we simply calculate the spread with the \beta and \alpha from the filter instead of a rolling OLS.Kalman setup: Model the spread using a Kalman filter closely following Palomar [2] with $a = 5\times 10^{-5}$, 504-day z-score window, and $|z| = 2.0$ entry (to match the baseline and clear the 15 bps round-trip spread). Freezing $\alpha, \beta$ at entry: Without freezing, a continuously adapting Kalman filter absorbs spread divergence into the hedge ratio, pulling $z \to 0$ and triggering "reversion" exits at a realized loss.
 
-Note on cointegration: Engle-Granger still uses static OLS to avoid the Kalman filter artificially making non-cointegrated pairs appear stationary.
+> **Note on cointegration**: Engle-Granger still uses static OLS to avoid the Kalman filter artificially making non-cointegrated pairs appear stationary.
 
 ### Results and Discussion
 
@@ -234,7 +234,7 @@ This project naturally opens several aveneus of further research. Applying the h
 To replicate any specific experiment, copy the contents of the referenced preset file from presets/ into settings.py and run main.py.
 The ticker data used for in-sample and out-of-sample is in insample_data/ and oos_data/.
 
-**Note on .data/:** Historical price and rate data are loaded from .data/ if the folder exists. When changing the ticker universe in settings.py, delete .data/ so fresh data are downloaded. Any trading day where a ticker has missing data is dropped across the universe, so verify that newly added tickers do not truncate the available history.
+> **Note on .data/:** Historical price and rate data are loaded from .data/ if the folder exists. When changing the ticker universe in settings.py, delete .data/ so fresh data are downloaded. Any trading day where a ticker has missing data is dropped across the universe, so verify that newly added tickers do not truncate the available history.
 
 ## References
 [1] B. H. Do and R. W. Faff, "Does Simple Pairs Trading Still Work?," *Financial Analysts Journal*, vol. 66, no. 4, pp. 83–95, Jul./Aug. 2010.
