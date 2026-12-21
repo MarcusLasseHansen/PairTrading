@@ -2,9 +2,8 @@
 
 class Settings:
     # possible types of calculations
-    # "ablation", "sensitivty", "backtest"
-    # for an ablation table, sensitivity analysis, and backtest
-    calculation_type = "backtest"
+    # "kalman_comparison", "kalman_parameter_gridsearch", "backtest", "cointegration_persistence", and "filter_prediction_data_gen"
+    calculation_type = "kalman_comparison"
     num_threads = -1 # number of cpu threads to use for cointegration calculations, -1 for all of them
     #############################
     #------z_score parameters---#
@@ -58,7 +57,7 @@ class Settings:
     ret_corr = False #Should we filter on the (pearson) correlation of the returns of prices
     px_corr = False #Should we filter on the (pearson) correlation of the log prices directly (Pre‑selection in cointegration‑based pairs trading Marianna Brunetti1 · Roberta De Luca2)
     min_corr = 0.7
-    coint = True #Only use pairs that are cointegrated?
+    coint = False #Only use pairs that are cointegrated?
     coint_method = "eg" # "eg" : Engle-Granger cointegration test -  "johan" : Johansen cointegration test
     #It should be noted that Johansen is much less strict than eg as it might find a cointegration vector that isn't the vector the pair trades
     fdr_method = "OFF" #False discovery control on the cointegration tests. Possible settings: "OFF", "BH", or "BY"
@@ -88,8 +87,8 @@ class Settings:
     #Ramos-Requena et al. (2017): "hurst_exp" - I think this ends up doing the same as min_spread_movement and zero_crossings, however it is too sensitive and chaotic to tell
     #Rad, Low & Faff (2016): "ssd"
     #"sigma" - variance
-    pair_ranking = "ssd"
-    sigma_ranking_asc = True
+    pair_ranking = "zero_crossings"
+    sigma_ranking_asc = False
     _zero_crossings_min = None
     @property
     def zero_crossings_min(self):
