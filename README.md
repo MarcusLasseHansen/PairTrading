@@ -131,7 +131,7 @@ To test whether standard pair-selection filters actually separate mean-reverting
 
 **Rolling OLS** (3175 trades - baseline stoploss rate: 62.4%):
 
-| Metric | coint | near_size | hlresults/param_scan_data/parameter_scans_heatmap.png | ret_corr | px_corr | hurst | hedge_rat_stab | stab_hurst | hl_hurst |
+| Metric | coint | near_size | hl | ret_corr | px_corr | hurst | hedge_rat_stab | stab_hurst | hl_hurst |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Coverage** | 15.3% | 41.0% | 9.7% | 80.6% | 75.7% | 13.0% | 38.9% | 5.7% | 6.6% |
 | **Stoploss rate (kept)** | 58.0% | 62.0% | 45.1% | 62.5% | 63.8% | 51.8% | 55.6% | 52.8% | 42.8% |
