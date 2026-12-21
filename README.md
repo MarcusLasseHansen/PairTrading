@@ -53,9 +53,13 @@ To adapt the baseline strategy to a Kalman filter we simply calculate the spread
 ### Results and Discussion
 
 #### Initial In-Sample Baseline vs. Kalman
-We first compare the baseline rolling OLS strategy against the Kalman filter over the in-sample universe (2008-01-02 to 2023-12-29. Trading begins in late 2013 after the 1,464-day buffer, covering 2,562 trading days):
+We first compare the baseline rolling OLS strategy against the Kalman filter over the in-sample universe (2008-01-02 to 2023-12-29. Trading begins in late 2013 after the 1464-day buffer, covering 2562 trading days):
 
-///////put picture in here
+<img
+  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/kalman_baseline_comparison.png?raw=true"
+  alt="Kalman filter vs baseline equity curves"
+  width="700"
+/>
 
 | Metric | Rolling OLS | Kalman Filter |
 | :--- | :---: | :---: |
@@ -80,7 +84,13 @@ From this comparison we see that **neither method is profitable at baseline para
 To test whether the baseline results depend on a lucky choice of spread-model adaptability speed, we run pairwise grid searches over each model's primary adaptability parameter. This being the hyperparameter $a$ for the Kalman filter and the lookback window init_time for rolling OLS. We pair these primariy adaptability parameters against the entry threshold $|z|$ and the time-stop threshold. Because portfolio-level earnings are path-dependent under our 3-pair cap, we relax this cap to reduce the path dependency: (max_pairs = 50, initial capital $\$10000000$). We evaluate each cell of the grid search using the Newey-West (HAC) $t$-statistic on daily interest exclusive portfolio PnL.
 
 Robust parameters are expected to show up as plateus, whereas overfitted parameter choices are expected to show up as spikes.
-///// picture here
+
+<img
+  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/param_scan_data/parameter_scans_heatmap.png"
+  alt="parameter scan heatmap"
+  width="1200"
+/>
+
 **There is no statistically significant edge.** Only 4 of 572 cells exceed $t > 2.0$ (all in the Kalman $a$ vs. time_stop grid), which does not survive a multiple-testing correction.
 If anything can be read into the noise, very low entry thresholds ($|z| <= 1.0$) consistently fail as transaction costs presumably overwhelm small spreads. Kalman leans toward shorter time stops (30–50 days), whereas rolling OLS leans toward longer ones (210–250 days).
 Because no region is statistically significant, we avoid overfitting to noise and keep the literature-based baseline parameters.
@@ -100,7 +110,7 @@ A core assumption of cointegration-based pairs trading is that pairs identified 
 | **Still Cointegrated / Previously Cointegrated** | 7.83% |
 | **Newly Cointegrated / Previously Non-Cointegrated** | 8.07% |
 
-From this we see that cointegrated pairs have **0 out-of-sample persistence**. A pair that passes the Engle-Granger test in the trailing 2-year window has a **7.83%** chance of remaining cointegrated in the next 2-year window, which is slightly lower than the 8.07% rate at which previously non-cointegrated pairs become cointegrated. At an unadjusted $\alpha = 0.05$ cutoff across hundreds of pairs, the test's 8.18% hit rate is **only marginally above the 5% false-positive rate** expected by chance. Past Engle-Granger cointegration thus has no predictive edge for future cointegration.
+From this we see that cointegrated pairs have **0 out-of-sample persistence**. A pair that passes the Engle-Granger test in the trailing 2-year window has a 7.83% chance of remaining cointegrated in the next 2-year window, which is slightly lower than the 8.07% rate at which previously non-cointegrated pairs become cointegrated. At an unadjusted $\alpha = 0.05$ cutoff across hundreds of pairs, the test's 8.18% hit rate is **only marginally above the 5% false-positive rate** expected by chance. Past Engle-Granger cointegration thus has no predictive edge for future cointegration.
 
 Because Engle-Granger cointegration does not persist out-of-sample in this universe, **relying on it as a filter selects noise rather than durable mean-reverting spreads.**
 
@@ -121,7 +131,7 @@ To test whether standard pair-selection filters actually separate mean-reverting
 
 **Rolling OLS** (3175 trades - baseline stoploss rate: 62.4%):
 
-| Metric | coint | near_size | hl | ret_corr | px_corr | hurst | hedge_rat_stab | stab_hurst | hl_hurst |
+| Metric | coint | near_size | hlresults/param_scan_data/parameter_scans_heatmap.png | ret_corr | px_corr | hurst | hedge_rat_stab | stab_hurst | hl_hurst |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Coverage** | 15.3% | 41.0% | 9.7% | 80.6% | 75.7% | 13.0% | 38.9% | 5.7% | 6.6% |
 | **Stoploss rate (kept)** | 58.0% | 62.0% | 45.1% | 62.5% | 63.8% | 51.8% | 55.6% | 52.8% | 42.8% |
@@ -150,13 +160,12 @@ When more pairs pass the filter screening than the portfolio can hold, the ranki
 - hurst_exp: Ascending spread Hurst exponent (most mean-reverting first).
 - sigma: Ascending spread standard deviation (lowest volatility first).
 
-
 The below tables show Avg gross return *(stoploss rate)*
 
 **Rolling OLS** (baseline avg gross return: +1.21%, stoploss rate: 62.4%):
 | Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Q1 (best)** | +1.10% *(58.9%)* | **+1.70% *(48.2%)*** | **+2.06% *(82.5%)*** | +1.17% *(53.2%)* | +1.47% *(50.8%)* |
+| **Q1 (best)** | +1.10% *(58.9%)* | +1.70% *(48.2%)* | +2.06% *(82.5%)* | +1.17% *(53.2%)* | +1.47% *(50.8%)* |
 | **Q2** | +1.73% *(60.0%)* | +1.74% *(56.1%)* | +2.11% *(67.2%)* | +1.27% *(59.2%)* | +0.95% *(65.6%)* |
 | **Q3** | +0.99% *(61.4%)* | +0.56% *(64.2%)* | +1.99% *(59.2%)* | +0.71% *(66.5%)* | +1.20% *(70.6%)* |
 | **Q4** | +1.48% *(65.9%)* | +1.25% *(62.4%)* | +1.32% *(61.4%)* | +1.29% *(73.5%)* | -0.09% *(83.1%)* |
@@ -183,7 +192,18 @@ The previous analysis sections imply that the most profitable settings would be 
 
 #### In-sample
 
-Both approaches were evaluated in-sample over 2,562 trading days (late 2013 through 2024, following the initial warm-up period) using the literature-based parameters: a 504-day lookback and pair-finding window, a 21-day retest interval, entry/exit thresholds of $z = 2.0 / 0.0$, a 126-day time stop, and a maximum of 3 concurrent pairs.
+Both approaches were evaluated in-sample over 2562 trading days (late 2013 through 2024, following the initial warm-up period) using the literature-based parameters: a 504-day lookback and pair-finding window, a 21-day retest interval, entry/exit thresholds of $z = 2.0 / 0.0$, a 126-day time stop, and a maximum of 3 concurrent pairs.
+
+<img
+  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/zero_crossings_comparison.png"
+  alt="in-sample zero crossings backtest"
+  width="700"
+/>
+<img
+  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/filter_bet_comparison.png"
+  alt="in-sample sigma descending + mean reversion filter"
+  width="700"
+/>
 
 | Strategy Configuration | Trades | Win Rate (net) | Profit Factor | Avg P&L ($) | CAGR | Max DD | Sharpe (excl. int.) | Sharpe (incl. int.) | Calmar | SPY Alpha excl. int. ($t-stat$) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -193,12 +213,12 @@ Both approaches were evaluated in-sample over 2,562 trading days (late 2013 thro
 | **Most zero_crossings - Kalman** | 104 | 66.3% | 1.00 | 3.09 | 0.06% | 21.03% | 0.05 | -0.08 | 0.00 | -0.10% (-0.05) |
 
 **Sigma (descending) + hl_hurst filter**
-This configuration delivers a clear improvement over the baseline, where both Rolling OLS and the Kalman filter ended with negative P&L excluding interest. Rolling OLS generates \$51698 in P&L excluding interest (5.08% yearly return on total equity, 7.37% on average gross deployed), maintains a relatively contained 12.51% maximum drawdown, and steadily outperforms the risk-free rate over the 10-year period. It also shows low market and sector exposure ($\beta \approx 0.05\text{--}0.06$ against SPY, KBE, and KRE) while producing positive annualized alpha of ~3.7% excluding interest that approaches statistical significance ($t = 1.82$ against SPY, $t = 1.91$ against KBE, and $t=1.92$ against KRE).
+This configuration delivers a clear improvement over the baseline, where both Rolling OLS and the Kalman filter ended with negative P&L excluding interest. Rolling OLS generates $51698 in P&L excluding interest (5.08% yearly return on total equity, 7.37% on average gross deployed), maintains a relatively contained 12.51% maximum drawdown, and steadily outperforms the risk-free rate over the 10-year period. It also shows low market and sector exposure ($\beta \approx 0.05\text{--}0.06$ against SPY, KBE, and KRE) while producing positive annualized alpha of ~3.7% excluding interest that approaches statistical significance ($t = 1.82$ against SPY, $t = 1.91$ against KBE, and $t=1.92$ against KRE).
 
 By contrast, the Kalman filter under the same rules achieves a higher net win rate (80.8% vs. 74.2%) but suffers from severe losses. In 2023 a 28.82% drawdown wipes out most of its gains, leaving it barely above the risk-free rate by 2024 with a Sharpe ratio of 0.17 excluding interest.
 
 **zero_crossings ranking**
-Prioritizing frequent mean reversion via zero_crossings without the half-life and Hurst filters underperforms significantly. Both models spend nearly 100% of their time in the market with high average gross exposure (~98–99%) and longer average holding periods (70.0 days for Kalman; 92.8 days for Rolling OLS), which inflates borrow costs ($2,515–$2,622) without generating sufficient spread profit to compensate. The Kalman filter effectively breaks even ($639 P&L excluding interest, 0.06% CAGR, negative Sharpe including interest), while Rolling OLS manages only a 1.11% CAGR, a 20.64% maximum drawdown, and an alpha that is statistically insignificant from zero across all benchmarks.
+Prioritizing frequent mean reversion via zero_crossings without the half-life and Hurst filters underperforms significantly. Both models spend nearly 100% of their time in the market with high average gross exposure (~98–99%) and longer average holding periods (70.0 days for Kalman; 92.8 days for Rolling OLS), which inflates borrow costs ($2515–$2622) without generating sufficient spread profit to compensate. The Kalman filter effectively breaks even ($639 P&L excluding interest, 0.06% CAGR, negative Sharpe including interest), while Rolling OLS manages only a 1.11% CAGR, a 20.64% maximum drawdown, and an alpha that is statistically insignificant from zero across all benchmarks.
 
 **Capital deployment**
 Notably, the top-performing Rolling OLS configuration maintains an average gross exposure of 58.6% despite being in the market 90.5% of the time, indicating that all three pair slots are not filled simultaneously most of the time. This reflects the selectivity of the hl_hurst filter: restricting entries to pairs with strong mean-reversion characteristics and potential returns. Deployed capital earns significant returns (7.37% annualized return on average gross deployed, excluding interest), while unallocated cash continues to accrue interest. One could argue that max_pairs should be set to 2 to fix this.
@@ -211,14 +231,18 @@ For replication of these results see presets/analysis_filter_bet.py and presets/
 
 The top-performing in-sample configuration, Rolling OLS with sigma (descending) ranking and the hl_hurst filter, was evaluated out-of-sample over 742 trading days (2024 through December 2026, following the 504-day warm-up period starting in late 2021).
 
-//// INDSÆT billede
+<img
+  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/oos_result.png"
+  alt="Out-of-sample run rolling ols with sigma descending ranking and hurst + halflife filters"
+  width="700"
+/>
 
 | Period | Trades | Win Rate (net) | Profit Factor | Avg P&L ($) | CAGR | Max DD | Sharpe (excl. int.) | Sharpe (incl. int.) | Calmar | Time in Market |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **In-sample (2014–2024)** | 62 | 74.2% | 2.48 | 844.07 | 4.18% | 12.51% | 0.60 | 0.51 | 0.33 | 90.5% |
 | **Out-of-sample (2024–2026)** | 7 | 71.4% | 2.64 | 714.76 | 1.09% | 5.76% | 0.31 | -0.03 | 0.19 | 29.6% |
 
-At the portfolio level, out-of-sample performance appears a lot worse than in-sample. The strategy delivers $3,234 in P&L excluding interest over three years, a 0.31 Sharpe ratio excluding interest, and statistically insignificant positive alpha across benchmarks. However, this drag is driven by low activity rather than a breakdown of the underlying edge. Across the 7 trades executed, trade-level quality closely mirrors the in-sample results: net win rate, profit factor, average net P&L per trade, and average holding period is nearly identical to the in-sample trades. All 5 winning trades exited by mean reversion, while both losing trades were closed by the 126-day abs_time_stoploss.
+At the portfolio level, out-of-sample performance appears a lot worse than in-sample. The strategy delivers $3234 in P&L excluding interest over three years, a 0.31 Sharpe ratio excluding interest, and statistically insignificant positive alpha across benchmarks. However, this drag is driven by low activity rather than a breakdown of the underlying edge. Across the 7 trades executed, trade-level quality closely mirrors the in-sample results: net win rate, profit factor, average net P&L per trade, and average holding period is nearly identical to the in-sample trades. All 5 winning trades exited by mean reversion, while both losing trades were closed by the 126-day abs_time_stoploss.
 
 The strategy took zero trades throughout 2024 and 2025, with all 7 trades occurring in 2026 (beginning January 21, 2026). As a result, time in market dropped to 29.6% compared to 90.5% in-sample. This two year trading stop is a consequence of the 504-day rolling pair-finding window combined with using strict mean-reversion filters (hl_hurst) in a single-sector universe. The 2023 regional banking crisis introduced structural breaks and trending dislocations that remained inside the 2-year lookback window through 2024–2025, causing the filter to reject candidate pairs until spreads normalized.
 
