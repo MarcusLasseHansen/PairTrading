@@ -3,7 +3,7 @@
 class Settings:
     # possible types of calculations
     # "kalman_comparison", "kalman_parameter_gridsearch", "backtest", "cointegration_persistence", and "filter_prediction_data_gen"
-    calculation_type = "backtest"
+    calculation_type = "kalman_comparison"
     num_threads = -1 # number of cpu threads to use for cointegration calculations, -1 for all of them
     #############################
     #------z_score parameters---#

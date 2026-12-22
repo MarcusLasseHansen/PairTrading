@@ -1,5 +1,5 @@
 ## TL-DR:
-The literature supported baseline of pairs passing Engle-Granger cointegration, ranked by SSD loses money both with Kalman and rolling OLS. Losses come primarily from mean-reverting spreads breaking their structure. A grid search shows that the adaptability of the models does not change this: profitability needs better picked pairs. Replacing cointegration with a half-life- and hurst-filter while picking the most volatile spreads that pass these filters provides a slight edge, where the trade quality holds up out-of-sample. However, due to survivorship bias of the universe, and a slightly optimistic cost model regarding short borrowing, it is uncertain whether this method would be profitable in a real trading scenario.
+The literature supported baseline of pairs passing Engle-Granger cointegration, ranked by SSD loses money both with Kalman and rolling OLS. Losses come primarily from mean-reverting spreads breaking their structure. A grid search shows that the adaptability of the models does not change this: profitability needs better picked pairs. Replacing cointegration with half-life and Hurst filters and choosing the most volatile spreads gave the best in-sample result, but it is not statistically significant and is likely inflated by survivorship bias. We therefore find no reliable edge. Furthermore, due to survivorship bias of the universe, and a slightly optimistic cost model regarding short borrowing, it is an optimistic test of the methodology.
 
 ## Introduction
 Simple pairs trading has experienced a substantial decline in profitability since the late 1980s [1]. Two key challenges to re-establish profitability is an adapting hedge ratios to changing market relationships and identifying pairs whose mean-reverting spread persists out of sample. Prof. Daniel Palomar proposes using Kalman filtering instead of rolling OLS to estimate time-varying hedge ratios, potentially improving adaptability and trading performance [2].
@@ -228,13 +228,29 @@ Overall, the in-sample results indicate that no there is no significant edge eve
 For replication of these results see presets/analysis_filter_bet.py and presets/analysis_zero_crossings.py
 
 #### Out-of-sample
+The final tested in-sample configurations are to be evaluated on 2024–2026. Since none showed a significant in-sample edge, this is a check that our non-edge assumptions hold up rather than a test of profitablity.
 
+<img
+  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/oos_zero_crossings_comparison.png"
+  alt="Out-of-sample zero crossings backtest"
+  width="700"
+/>
+<img
+  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/oos_filter_bet_comparison.png"
+  alt="Out-of-sample sigma descending + mean reversion filter"
+  width="700"
+/>
+
+
+The only profitable run is ranking by zero-crossing with no filters using the rolling_OLS method. Here the sharpe is 0.19, and the t-stat for positive alpha against spy is 0.42, thus this is just a lucky run. We can therefore conclude that neither the Kalman filter, nor the novel selection approach provides an edge in simple pairs trading.
+
+To replicate these results see presets/oos_filter_bet.py and presets/oos_zero_crossings.py
 
 ### Conclusion
-
+We find no statistically significant evidence that a Kalman hedge ratio or the tested selection filters make pairs trading profitable after retail costs. The Kalman filter did not improve on rolling OLS. Engle-Granger cointegration showed no persistence: 7.83% of cointegrated pairs remained so, against 8.07% of other pairs becoming cointegrated. Losses came mainly from spreads that failed to revert, not from transaction costs. Half-life and Hurst filters reduced stop-loss rates, but not with a statistically significant improvement in returns. The best configuration reached a Sharpe of 0.60 excluding interest, but it was selected in-sample and its alpha was not significant. Because failed banks are missing from the data, even this modest result is likely optimistic.
 
 ### Outlook:
-
+The using half-life and Hurst filters instead of cointegration for pair selection is a most promising aveneu of further testing. Applying them to more advanced statistical arbitrage methods would be very interesting, as well as testing if they hold up in a survivorship free ticker universe.
 
 ## Replication
 To replicate any specific experiment, copy the contents of the referenced preset file from presets/ into settings.py and run main.py.
