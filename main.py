@@ -15,6 +15,15 @@ from settings import Settings
 
 memory = Memory("./cache", verbose=0)
 
+#load settings in a way that can be cached properly
+def load_settings():
+    settings = Settings()
+    for name, value in vars(Settings).items():
+        if not name.startswith("__") and not callable(value) and not isinstance(value, property):
+            setattr(settings, name, value)
+    return settings
+
+
 #In a function in case we want to do a parameter sweep
 @memory.cache
 def start_main_loop(close_data_raw, open_data_raw, volume_data,
@@ -165,7 +174,7 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
     return trade_portfolio
 
 if __name__ == "__main__":
-    settings = Settings()
+    settings = load_settings()
     download_data(settings)
     download_rates(settings)
     download_benchmarks(settings)
@@ -271,7 +280,7 @@ if __name__ == "__main__":
         init_z_tval.to_csv("init_z.csv")
         init_z_pval.to_csv("init_z_pval.csv")
         init_z_trades.to_csv("init_z_trades.csv")
-        settings = Settings()
+        settings = load_settings()
         settings.method = "rolling_OLS"
         print("time v stop")
         for indx,_init_time in enumerate(times):
@@ -290,7 +299,7 @@ if __name__ == "__main__":
         init_stop_tval.to_csv("init_stop.csv")
         init_stop_pval.to_csv("init_stop_pval.csv")
         init_stop_trades.to_csv("init_stop_trades.csv")
-        settings = Settings()
+        settings = load_settings()
         settings.method = "Kalman"
         print("a v z")
         for indx,_a in enumerate(hyperparameters):
@@ -309,7 +318,7 @@ if __name__ == "__main__":
         a_z_tval.to_csv("a_z.csv")
         a_z_pval.to_csv("a_z_pval.csv")
         a_z_trades.to_csv("a_z_trades.csv")
-        settings = Settings()
+        settings = load_settings()
         settings.method = "Kalman"
         print("a v stop")
         for indx,_a in enumerate(hyperparameters):
@@ -418,7 +427,7 @@ if __name__ == "__main__":
 
         # oh god
         from copy import deepcopy
-        settings_1 = Settings()
+        settings_1 = load_settings()
         settings_1.coint = False
         settings_1.io_filter = False
         settings_1.near_size_filter = False

@@ -1,4 +1,4 @@
-#Note all "time" related things are in the units of the data timesteps. The data is expected to be daily
+#Note all "time" things are in trading days as data is expected to be daily
 
 class Settings:
     # possible types of calculations
@@ -38,7 +38,7 @@ class Settings:
     @property
     def start_time(self):
         #The size of the rolling window in which we attempt to find pairs to trade
-        return self.init_time if self._start_time is None else self._start_time
+        return self.init_time+self.pair_find_period if self._start_time is None else self._start_time
 
     @start_time.setter
     def start_time(self, value):
@@ -129,7 +129,7 @@ class Settings:
     #-----data parameters-------#
     #############################
     fred_api_key = "XXX" # api key for stlouisfed.org
-    start_date = "2021-12-30" # 2024/01/01 - 504 trading days (startup time)
+    start_date = "2019-12-29" # 2024/01/01 - start time in trading days
     end_date = "2026-12-19"
     benchmark_tickers = ["SPY", "KBE", "KRE"] #For alpha/beta
 

@@ -213,7 +213,7 @@ Both approaches were evaluated in-sample over 2562 trading days (late 2013 throu
 | **Most zero_crossings - Kalman** | 104 | 66.3% | 1.00 | 3.09 | 0.06% | 21.03% | 0.05 | -0.08 | 0.00 | -0.10% (-0.05) |
 
 **Sigma (descending) + hl_hurst filter**
-This configuration delivers a clear improvement over the baseline, where both Rolling OLS and the Kalman filter ended with negative P&L excluding interest. Rolling OLS generates <span>$</span>51698 in P&L excluding interest (5.08% yearly return on total equity, 7.37% on average gross deployed), maintains a relatively contained 12.51% maximum drawdown, and steadily outperforms the risk-free rate over the 10-year period. It also shows low market and sector exposure ($\beta \approx 0.05\text{--}0.06$ against SPY, KBE, and KRE) while producing positive annualized alpha of ~3.7% excluding interest that approaches statistical significance ($t = 1.82$ against SPY, $t = 1.91$ against KBE, and $t=1.92$ against KRE).
+This configuration delivers a clear improvement over the baseline, where both Rolling OLS and the Kalman filter ended with negative P&L excluding interest. Rolling OLS generates <span>$</span>51698 in P&L excluding interest (5.08% yearly return on total equity, 7.37% on average gross deployed), maintains a relatively contained 12.51% maximum drawdown, and steadily outperforms the risk-free rate over the 10-year period. It also shows low market and sector exposure ($\beta \approx 0.05\text{--}0.06$ against SPY, KBE, and KRE) while producing positive alpha of ~3.7% excluding interest. However, taking into account that this was the best chosen configuration of several filters and rankings, the **sharpe ratio is statistically indistingusihable from zero**, and the **t-stat for the alpha is not statistically significant (~1.9) even before taking multiple testing into account.**
 
 By contrast, the Kalman filter under the same rules achieves a higher net win rate (80.8% vs. 74.2%) but suffers from severe losses. In 2023 a 28.82% drawdown wipes out most of its gains, leaving it barely above the risk-free rate by 2024 with a Sharpe ratio of 0.17 excluding interest.
 
@@ -223,36 +223,18 @@ Prioritizing frequent mean reversion via zero_crossings without the half-life an
 **Capital deployment**
 Notably, the top-performing Rolling OLS configuration maintains an average gross exposure of 58.6% despite being in the market 90.5% of the time, indicating that all three pair slots are not filled simultaneously most of the time. This reflects the selectivity of the hl_hurst filter: restricting entries to pairs with strong mean-reversion characteristics and potential returns. Deployed capital earns significant returns (7.37% annualized return on average gross deployed, excluding interest), while unallocated cash continues to accrue interest. One could argue that max_pairs should be set to 2 to fix this.
 
-Overall, the in-sample results indicate that filtering for mean-reversion quality while ranking for profit potential is substantially more effective than the baseline and ranking by the most safe pairs, with **Rolling OLS** providing far better drawdown control and risk-adjusted returns than the Kalman filter.
+Overall, the in-sample results indicate that no there is no significant edge even when picking the most safe and profitable pairs, both using the Kalman filter model and the Rolling OLS model.
 
 For replication of these results see presets/analysis_filter_bet.py and presets/analysis_zero_crossings.py
 
 #### Out-of-sample
 
-The top-performing in-sample configuration, Rolling OLS with sigma (descending) ranking and the hl_hurst filter, was evaluated out-of-sample over 742 trading days (2024 through December 2026, following the 504-day warm-up period starting in late 2021).
-
-<img
-  src="https://github.com/MarcusLasseHansen/PairTrading/blob/main/results/oos_result.png"
-  alt="Out-of-sample run rolling ols with sigma descending ranking and hurst + halflife filters"
-  width="700"
-/>
-
-| Period | Trades | Win Rate (net) | Profit Factor | Avg P&L ($) | CAGR | Max DD | Sharpe (excl. int.) | Sharpe (incl. int.) | Calmar | Time in Market |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **In-sample (2014–2024)** | 62 | 74.2% | 2.48 | 844.07 | 4.18% | 12.51% | 0.60 | 0.51 | 0.33 | 90.5% |
-| **Out-of-sample (2024–2026)** | 7 | 71.4% | 2.64 | 714.76 | 1.09% | 5.76% | 0.31 | -0.03 | 0.19 | 29.6% |
-
-At the portfolio level, out-of-sample performance appears a lot worse than in-sample. The strategy delivers $3234 in P&L excluding interest over three years, a 0.31 Sharpe ratio excluding interest, and statistically insignificant positive alpha across benchmarks. However, this drag is driven by low activity rather than a breakdown of the underlying edge. Across the 7 trades executed, trade-level quality closely mirrors the in-sample results: net win rate, profit factor, average net P&L per trade, and average holding period is nearly identical to the in-sample trades. All 5 winning trades exited by mean reversion, while both losing trades were closed by the 126-day abs_time_stoploss.
-
-The strategy took zero trades throughout 2024 and 2025, with all 7 trades occurring in 2026 (beginning January 21, 2026). As a result, time in market dropped to 29.6% compared to 90.5% in-sample. This two year trading stop is a consequence of the 504-day rolling pair-finding window combined with using strict mean-reversion filters (hl_hurst) in a single-sector universe. The 2023 regional banking crisis introduced structural breaks and trending dislocations that remained inside the 2-year lookback window through 2024–2025, causing the filter to reject candidate pairs until spreads normalized.
-
-Overall, the out-of-sample test validates the robustness of the hl_hurst + sigma selection logic when qualifying pairs exist. It also exposes a limitation of the current setup, as the strategy can have idle capital for extended periods following a sector-wide market shock.
 
 ### Conclusion
-The literature standard pairs trading methodology is unprofitable under both Rolling OLS and the proposed Kalman filter, with losses driven by structural breaks and non-persistent Engle-Granger cointegration rather than transaction costs. The Kalman filter improves the stoploss-rate however suffers worse drawdowns. Switching to a half-life and Hurst filter (hl_hurst) ranked by descending spread volatility (sigma) made Rolling OLS profitable in-sample (4.18% CAGR, 0.60 Sharpe excl. interest) and preserved trade quality out-of-sample, though the 504-day lookback left capital idle through 2024–2025 after the 2023 banking crisis. Still, these results are strictly an upper bound, as the data is survivorship biased. After accounting for the suvivorship bias and shorting availability during a market crisis, it is doubtful if this methodology remains profitable.
+
 
 ### Outlook:
-This project naturally opens several aveneus of further research. Applying the hl_hurst + sigma framework across multiple sectors would prevent idle capital after single-sector shocks. Retesting on non-survivorship biased data with realistic borrow and recall constraints is needed to verify whether descending sigma retains its edge. Lastly, moving to basket or index arbitrage, or applying this framework to intraday equities, ETFs, or commodities, could offer more profitable mean reversions.
+
 
 ## Replication
 To replicate any specific experiment, copy the contents of the referenced preset file from presets/ into settings.py and run main.py.

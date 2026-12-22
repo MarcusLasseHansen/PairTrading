@@ -51,7 +51,7 @@ class Settings:
     near_size_filter = False # Filters out pairs that have a severely different size (in theory tickers of same size should somewhat have the same liquidity properties)
     near_size_filter_max_diff = 3 # ticker A vol*price can maximally be k times the vol*price of ticker B
     min_vol_price = 10_000_000 #for banks #If a ticker trades a lower daily average volume*price than this: we don't use it
-    hl_filter = False #Enable half-life filter for choosing pairs
+    hl_filter = True #Enable half-life filter for choosing pairs
     min_half_life = 2 #days
     max_half_life = 15 #days
     ret_corr = False #Should we filter on the (pearson) correlation of the returns of prices
@@ -63,7 +63,7 @@ class Settings:
     fdr_method = "OFF" #False discovery control on the cointegration tests. Possible settings: "OFF", "BH", or "BY"
     eg_coint_alpha = 0.05 #Cointegration p-value cutoff for "eg" (raw when FDR=OFF, else just the target)
     johan_coint_alpha = 1 # 0: equivalent to eg: 0.10 - 1: equiv to 0.05 - 2: equiv to 0.01 --- note that johansen is less strict than EG
-    hurst_filter = False #Should we use a hurst exponent to estimate if a time series is mean reverting (note: very finicky)
+    hurst_filter = True #Should we use a hurst exponent to estimate if a time series is mean reverting (note: very finicky)
     _hurst_max_lag = None
     @property
     def hurst_max_lag(self):
@@ -87,7 +87,7 @@ class Settings:
     #Ramos-Requena et al. (2017): "hurst_exp" - I think this ends up doing the same as min_spread_movement and zero_crossings, however it is too sensitive and chaotic to tell
     #Rad, Low & Faff (2016): "ssd"
     #"sigma" - variance
-    pair_ranking = "zero_crossings"
+    pair_ranking = "sigma"
     sigma_ranking_asc = False
     _zero_crossings_min = None
     @property
