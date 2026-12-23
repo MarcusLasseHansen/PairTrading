@@ -13,42 +13,6 @@ def get_trade_data( close_data,
                     init_time=500,
                     a=1e-5
                   ):
-    """
-    TODO: Out of date, rewrite
-    Generate a z-score, hedge ratio and spread for every pair of tickers.
-
-    Parameters
-    ----------
-       close_data : pandas.DataFrame
-          Aligned close prices, one column per ticker.
-       tickers_frozenset : Frozenset
-          Basically a hashable version of a dictionary
-       train_time : int, default 125
-          Look-back window, in rows, for the rolling mean and standard
-          deviation used to turn the spread into a z-score. Only used by
-          "rolling_ols".
-       backtest_type : {"kalman_basic", "rolling_ols", "kalman_partial_coint"}
-          Signal-generation method. "kalman_partial_coint" is a legacy
-          option that does not yet match the partial-cointegration model
-          described by Palomar. (i cannot make myself delete it, it took too much time)
-       init_time : int, default 500
-          For "rolling_ols", the look-back window used to
-          estimate the hedge ratio. For the Kalman methods, the number of
-          leading rows used to initialise the filter
-       a : float, default 1e-5
-          Kalman process-noise scale: the state random-walk variances are
-          a times their OLS-implied values. Hand-picked across a wide
-          range of data, with a holdout-period in mind.
-          I do not recall the period in which it was picked, however it is before 2022
-          Ignored by "rolling_ols".
-
-    Returns
-    -------
-    pandas.DataFrame
-       tuple(pandas.DataFrame, pandas.DataFrame, pandas.DataFrame)
-          z-scores, hedge ratios and spreads. Each is indexed like
-          close_data_y), rows inside the init period are NaNs.
-    """
     tickers = dict(tickers_frozenset)
     if backtest_type == "kalman_basic":  #baseline kalman
         result = []
@@ -118,28 +82,6 @@ def define_filter_variables(filter_type, init_time, a, y1, y2):
 
 
 def kalman_filter(filter_type, z_score_method, close_data, init_time, a):
-    """
-    Track a time-varying hedge ratio for every pair with a Kalman filter.
-
-    Follows Prof. Daniel P. Palomar's book on portfolio optimization:
-    https://portfoliooptimizationbook.com/book/15.6-kalman-pairs-trading.html
-
-    Parameters
-    ----------
-       filter_type : str - either "kalman_basic" or "kalman_partial_coint"
-          State-space model to use.
-       close_data : pandas.DataFrame
-          Aligned close prices, one column per ticker.
-       init_time : int
-          Number of rows used to initialise the filter.
-       a : float
-          Process-noise scale - see get_trade_data.
-
-    Returns
-    -------
-       tuple(pandas.DataFrame, pandas.DataFrame, pandas.DataFrame)
-          Pairwise results in the format described in get_trade_data.
-    """
     pairs = [(x, y) for i, x in enumerate(list(close_data.columns)) for y in list(close_data.columns)[i+1:]]
     index = close_data.index
     n_index, n_pairs = len(index), len(pairs)
@@ -216,28 +158,6 @@ def kalman_filter(filter_type, z_score_method, close_data, init_time, a):
     return z_scores, betas, spreads, alphas, spread_means, spread_stds
 
 def rolling_ols(close_data, z_score_window, ols_window):
-    """
-    Estimate hedge ratios and z-scores for every pair with rolling OLS.
-    For a pair (ticker_x, ticker_y), the hedge ratio at row t comes from an OLS
-    fit of price_x on price_y over rows t - ols_window to
-    t - 1. The spread at t uses that fit and the prices at t. The z-score is the spread
-    standardised by its rolling mean and sample standard deviation over
-    the last z_score_window rows, including t.
-
-    Parameters
-    ----------
-       close_data : pandas.DataFrame
-          Aligned close prices, one column per ticker.
-       z_score_window : int
-          Look-back window for the spreads mean and standard
-          deviation.
-       ols_window : int
-          Look-back window for the hedge-ratio regression.
-    Returns
-    -------
-       tuple(pandas.DataFrame, pandas.DataFrame, pandas.DataFrame)
-          Pairwise results in the format described in get_trade_data.
-    """
     pairs = [(x, y) for i, x in enumerate(list(close_data.columns)) for y in list(close_data.columns)[i+1:]]
     roll = close_data.rolling(ols_window)
     means = roll.mean().shift(1)

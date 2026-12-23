@@ -4,22 +4,6 @@ import pandas as pd
 import requests
 
 def download_data(settings):
-    """
-    Download, align, and clean ticker universe outputting to f"{settings.data_dir}/data.csv
-
-    Downloads the data from the tickers in settings and cleans up any
-    missing dates. These tickers are assumed to be only missing a few dates
-    such as weekends and holidays. It will however aggressively drop any
-    dates missing in one ticker for the rest.
-
-    Parameters
-    ----------
-       settings : Settings
-          Class containing settings for the calculation
-    Returns
-    ----------
-       None
-    """
     if not os.path.isdir(settings.data_dir):
         if os.path.isfile(settings.data_dir):
             raise Exception(f"expected path ./{settings.data_dir}/ is a file, unable to proceed")
@@ -40,20 +24,6 @@ def download_data(settings):
 
 
 def get_data(settings):
-    """
-    Loads data from f"{settings.data_dir}/data.csv" to memory.
-
-    The data is assumed to be written to from download_data.
-
-    Parameters
-    ----------
-       None
-    Returns
-    ----------
-       tuple(Pandas.DataFrame, Pandas.DataFrame, Pandas.DataFrame)
-          Returns three dataframes for the daily price at closing,
-          daily price at open, and daily volume data respectively.
-    """
     if not os.path.isfile(f"{settings.data_dir}/data.csv"):
         raise Exception(f"\nAttempted to import {settings.data_dir}/data.csv, it is not a file")
     temp_data = pd.read_csv(f"{settings.data_dir}/data.csv",header=[0, 1], index_col=0, parse_dates=True)
@@ -63,17 +33,6 @@ def get_data(settings):
     return close_data,open_data,volume_data
 
 def download_rates(settings):
-    """
-    Download the rates series from the FRED API (https://api.stlouisfed.org/)
-
-    Parameters
-    ----------
-       settings : Settings
-          Class containing settings
-    Returns
-    ----------
-       None
-    """
     if os.path.isfile(f"{settings.data_dir}/rates.csv"):
         return
 
@@ -98,22 +57,6 @@ def download_rates(settings):
     pd.DataFrame(rates).loc[settings.start_date:settings.end_date].to_csv(f"{settings.data_dir}/rates.csv")
 
 def get_rates(dates, settings):
-    """
-    Load the interest rates on each date from f"{settings.data_dir}/rates.csv
-
-    The last published rate carries forward over weekends and holidays.
-
-    Parameters
-    ----------
-       dates : Pandas.DatetimeIndex
-          Trading days of the backtest
-       settings : Settings
-          Class containing settings
-    Returns
-    ----------
-       tuple(Pandas.Series, Pandas.Series)
-          The benchmark rate on every calendar dayx
-    """
     rates = pd.read_csv(f"{settings.data_dir}/rates.csv", index_col=0, parse_dates=True) / 100
     for name in ["DFF", "DGS3MO"]:
         published = rates[name].dropna()
@@ -125,18 +68,6 @@ def get_rates(dates, settings):
     return rates["DFF"], rates["DGS3MO"].reindex(dates)
 
 def download_benchmarks(settings):
-    """
-    Download the benchmark tickers used for alpha and beta to f"{settings.data_dir}/benchmarks.csv
-    Kept in a separate file from f"{settings.data_dir}/data.csv so benchmarks aren't traded
-
-    Parameters
-    ----------
-       settings : Settings
-          Class containing settings
-    Returns
-    ----------
-       None
-    """
     if os.path.isfile(f"{settings.data_dir}/benchmarks.csv"): return
     data = yf.download(  tickers=settings.benchmark_tickers
                          , interval="1d"
@@ -150,19 +81,5 @@ def download_benchmarks(settings):
     close[settings.benchmark_tickers].to_csv(f"{settings.data_dir}/benchmarks.csv")
 
 def get_benchmarks(dates, settings):
-    """
-    Load f"{settings.data_dir}/benchmarks.csv on relavant dates
-
-    Parameters
-    ----------
-       dates : Pandas.DatetimeIndex
-          Trading days of the backtest
-       settings : Settings
-          Class containing settings
-    Returns
-    ----------
-       Pandas.DataFrame
-          Adjusted close of each benchmark ticker
-    """
     prices = pd.read_csv(f"{settings.data_dir}/benchmarks.csv", index_col=0, parse_dates=True)
     return prices[list(settings.benchmark_tickers)].reindex(dates)

@@ -24,32 +24,6 @@ def _coint_pair(x, y, method, johan_alpha):
 
 @memory.cache
 def calc_coint(ticker_data, method, johan_coint_alpha, a_pairs = None, n_threads = -1):
-    """
-    Calculate the pairwise cointegration of ticker universe using Engle-Granger or Johansen
-
-    Since Engle-Granger is not symmetric a single direction of testing is chosen.
-    this direction is kept consistent throughout the entire script. Since we are
-    testing many pairs this is slow, it could definitly be sped up, but for now it's
-    not worth it. The p-values practically needs false discovery control, which is
-    handled by significant_pairs().
-
-    Parameters
-    ----------
-       ticker_data : Pandas.Dataframe
-          Alligned ticker prices (log or raw) with one ticker per column.
-       method : str
-          "eg" or "johan" to decide what test to use
-       johan_coint_alpha
-          As explained in settings
-       a_pairs : list(tuples)
-          list of tulpes with pair names to be tested (ticker_x, ticker_y)
-       n_threads : int
-          Number of threads to use for parrallelization
-    Returns
-    ----------
-       Pandas.DataFrame
-          Upper traingular matrix of cointegration p-values.
-    """
     cols = ticker_data.columns
     if a_pairs is None:
         pairs = [(x, y) for i, x in enumerate(list(cols)) for y in list(cols)[i+1:]]
@@ -66,22 +40,6 @@ def calc_coint(ticker_data, method, johan_coint_alpha, a_pairs = None, n_threads
     return results
 
 def significant_pairs(coint_df, settings):
-    """
-    Select pairs that are signifcant under the chosen FDR method
-
-    Parameters
-    ----------
-       coint_df : Pandas.DataFrame
-          Upper triagnular matrix of p-values from calc_coint
-       pval_target : float
-          target p-value cutoff
-       method: str - "OFF", "BH", or "BY"
-
-    Returns
-    ----------
-       list(tuple(str,str))
-          Significant pairs (ticker_x, ticker_y) not sorted!
-    """
     method = settings.fdr_method
     if not method in ["OFF", "BH", "BY"]:
         raise Exception("FDR method chosen for coint is wrong:", method)

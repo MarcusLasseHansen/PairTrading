@@ -532,7 +532,7 @@ class Portfolio:
     def rebalance(self, fill_price, hedge_ratios):
         """
         Rebalance the short leg such that the dollar value matches todays
-        hedge ratio. Changes smaller than tolerance aren't touched such that
+        hedge ratio. Changes in position balance smaller than tolerance aren't touched such that
         fees and such don't eat up the positions profit.
 
         Parameters

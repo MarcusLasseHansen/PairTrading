@@ -4,37 +4,12 @@ from statsmodels.api import OLS, add_constant
 
 
 def calc_half_life(ticker_data, spreads, pairs):
-    """
-    Estimate the half-lifes of spreads in ticker-universe.
-
-    The spreads are produces by the z-score (signal) mode. Each spread
-    is assumed AR(1). delta S_t = c + lambda S_{t-1} is fitted and lambda
-    gets kendall small-sample bias corrected. The half life is given as
-    ln(0.5)/ln(1+lambda).
-
-    Notes
-    ----------
-    Needs long windows to be accurate. Spreads with fewer than 200
-    observations are skipped. A lambda outside (-1; 0) gives NaN.
-
-    Parameters
-    ----------
-       ticker_data : Pandas.Dataframe
-          Alligned ticker prices (log or raw) with one ticker per column.
-    Returns
-    ----------
-       Pandas.DataFrame
-          Estimated half-lifes of the pair-wise spreads, estimates
-          are stored in the upper triangel of the matrix in accordance
-          with the rest of this script.
-    """
     cols = list(ticker_data.columns)
     results = pd.DataFrame( columns = cols
                           , index   = cols
                           )
 
     #This could be sped up substantially, but for now it's fast enough
-    #Potentially use the spreads from the z-score calculation.
     for ticker_x, ticker_y in pairs:
         spread = spreads[(ticker_x, ticker_y)].dropna()
         if len(spread) < 200:

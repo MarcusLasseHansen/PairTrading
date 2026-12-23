@@ -12,27 +12,6 @@ memory = Memory("./cache", verbose=0)
 
 @memory.cache
 def check_integration_order(ticker_data):
-    """
-    Statisitically check the integration order of ticker universe.
-
-    Uses both Augmented Dickey-Fuller and Kwiatkowski–Phillips–Schmidt–Shin to
-    check the if there statistically significant sign of a unit root in the
-    ticker price data and the diffed ticker price data. If there is a unit root
-    in the raw prices, but not the diffed prices we can assume an integration order
-    of 1. One could argue for false discovery rate testing, however this has proven
-    ineffective in testing.
-
-    Parameters
-    ----------
-       ticker_data : Pandas.Dataframe
-          Alligned ticker prices (log or raw) with one ticker per column.
-    Returns
-    ----------
-       Pandas.Series
-          A series of with each tickers integration order capped at 2
-          since we only need to see if it is 1 or not 1. Na when ticker has
-          too little data, is constant, or if the tests disagree.
-    """
     out = pd.Series(np.nan, index=ticker_data.columns)
     results = []
     for ticker in ticker_data.columns:
