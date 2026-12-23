@@ -1,12 +1,13 @@
 import pandas as pd
 import numpy as np
-from joblib import Parallel, delayed, Memory
+from joblib import Parallel, delayed
+from .cache import memory
 from statsmodels.tsa.stattools import coint
 from statsmodels.stats.multitest import multipletests
 from statsmodels.tsa.vector_ar.vecm import coint_johansen
 import warnings
 
-memory = Memory("./cache", verbose=0)
+from .cache import memory
 
 #for parrallelization
 def _coint_pair(x, y, method, johan_alpha):

@@ -1,8 +1,6 @@
 import pandas as pd
 import numpy as np
-from joblib import Memory
-
-memory = Memory("./cache", verbose=0)
+from .cache import memory
 
 ##TODO fix all docstrings, they're all out of date
 

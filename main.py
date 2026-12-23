@@ -1,28 +1,19 @@
 import numpy as np
 import pandas as pd
-import json
 import matplotlib.pyplot as plt
+import argparse
+from dataclasses import replace
 
 from statsmodels.api import OLS
 from joblib import Memory
 
 from modules.backtest import portfolio, sharpe_ratio
 from modules.data import download_data, get_data, download_rates, get_rates, download_benchmarks, get_benchmarks
+from modules.cache import memory
 from modules.z_score import get_trade_data
 from modules.find_pairs import find_pairs
 from modules.cointegration import calc_coint, significant_pairs
-from settings import Settings
-
-memory = Memory("./cache", verbose=0)
-
-#load settings in a way that can be cached properly
-def load_settings():
-    settings = Settings()
-    for name, value in vars(Settings).items():
-        if not name.startswith("__") and not callable(value) and not isinstance(value, property):
-            setattr(settings, name, value)
-    return settings
-
+from settings import PRESETS, make_settings
 
 #In a function in case we want to do a parameter sweep
 @memory.cache
@@ -174,15 +165,27 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
     return trade_portfolio
 
 if __name__ == "__main__":
-    settings = load_settings()
+    parser = argparse.ArgumentParser(description="Pairs Trading")
+    parser.add_argument("--preset", choices=PRESETS, default="baseline")
+    parser.add_argument("--data", help="folder with the csv files, if not the preset's own")
+    parser.add_argument("--experiment", help="override the preset's experiment")
+    args = parser.parse_args()
+    overrides = {}
+    if args.data:
+        overrides["data_dir"] = args.data
+    if args.experiment:
+        overrides["experiment"] = args.experiment
+    settings = make_settings(args.preset, **overrides)
+    original = replace(settings)
+
     download_data(settings)
     download_rates(settings)
     download_benchmarks(settings)
-    close_data_raw, open_data_raw, volume_data = get_data()
+    close_data_raw, open_data_raw, volume_data = get_data(settings)
     close_data = np.log(close_data_raw)
     dates = close_data_raw.index
 
-    if settings.calculation_type == "backtest":
+    if settings.experiment == "backtest":
         trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                      close_data, settings, dates)
 
@@ -192,7 +195,7 @@ if __name__ == "__main__":
         trade_portfolio.trade_log_df().to_csv("trade_log.csv", index=False)
         trade_portfolio.plot()
 
-    elif settings.calculation_type == "kalman_comparison":
+    elif settings.experiment == "compare":
         settings.method = "rolling_OLS"
         settings.hurst_limit = 0.40
         rolling_ols_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
@@ -235,7 +238,7 @@ if __name__ == "__main__":
         plt.show()
         plt.close(fig)
 
-    elif settings.calculation_type == "kalman_parameter_gridsearch":
+    elif settings.experiment == "grid_search":
         def daily_pnl_hac(trade_portfolio):
             # really sketchy way of doing newey west t-stat estimation
             # finds the mean by: y_t = \beta * 1 +\epsilon
@@ -280,7 +283,7 @@ if __name__ == "__main__":
         init_z_tval.to_csv("init_z.csv")
         init_z_pval.to_csv("init_z_pval.csv")
         init_z_trades.to_csv("init_z_trades.csv")
-        settings = load_settings()
+        settings = replace(original)
         settings.method = "rolling_OLS"
         print("time v stop")
         for indx,_init_time in enumerate(times):
@@ -299,7 +302,7 @@ if __name__ == "__main__":
         init_stop_tval.to_csv("init_stop.csv")
         init_stop_pval.to_csv("init_stop_pval.csv")
         init_stop_trades.to_csv("init_stop_trades.csv")
-        settings = load_settings()
+        settings = replace(original)
         settings.method = "Kalman"
         print("a v z")
         for indx,_a in enumerate(hyperparameters):
@@ -318,7 +321,7 @@ if __name__ == "__main__":
         a_z_tval.to_csv("a_z.csv")
         a_z_pval.to_csv("a_z_pval.csv")
         a_z_trades.to_csv("a_z_trades.csv")
-        settings = load_settings()
+        settings = replace(original)
         settings.method = "Kalman"
         print("a v stop")
         for indx,_a in enumerate(hyperparameters):
@@ -339,7 +342,7 @@ if __name__ == "__main__":
         a_stop_trades.to_csv("a_stop_trades.csv")
 
 
-    elif settings.calculation_type == "cointegration_persistence":
+    elif settings.experiment == "persistence":
         hashable_tickers = frozenset((k, tuple(v)) for k, v in settings.tickers.items())
         if settings.method == "Kalman":
             z_scores, betas, spreads, alphas, spread_means, spread_stds = get_trade_data(close_data, hashable_tickers ,train_time=settings.train_time,init_time=settings.init_time,backtest_type="kalman_basic",z_score_method = settings.kalman_z_score_method, a=settings.kalman_a)
@@ -390,7 +393,7 @@ if __name__ == "__main__":
         print("Still Cointed/Cointed: ",still_cointed/cointed_pairs)
         print("Recointed/non_cointed: ",recointed_pairs/non_cointed_pairs)
 
-    elif settings.calculation_type == "filter_prediction_data_gen":
+    elif settings.experiment == "filter_data":
         train_time = settings.train_time
         init_time = settings.init_time
         pair_find_period = settings.pair_find_period
@@ -427,7 +430,7 @@ if __name__ == "__main__":
 
         # oh god
         from copy import deepcopy
-        settings_1 = load_settings()
+        settings_1 = replace(original)
         settings_1.coint = False
         settings_1.io_filter = False
         settings_1.near_size_filter = False
@@ -613,4 +616,4 @@ if __name__ == "__main__":
         pair_log.to_csv("filter_data.csv")
 
     else:
-        raise Exception(f"Unkown calculation type: '{settings.calculation_type}' - expected 'ablation', 'sensitivty', or 'backtest'")
+        raise Exception(f"Unkown calculation type: '{settings.experiment}' - expected 'ablation', 'sensitivty', or 'backtest'")

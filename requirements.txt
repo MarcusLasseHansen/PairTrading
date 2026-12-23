@@ -1,23 +1,8 @@
-Needed python packages:
-numpy
-requests
-joblib
-pandas
-matplotlib
-statsmodels
-yfinance
-scipy
-+ Dependencies for these packages
-
-oneliner for setup in project directory:
-python -m venv .venv; source .venv/bin/activate; pip install joblib requests pandas matplotlib statsmodels yfinance numpy
-
-Versions tested with:
-numpy 2.5.5
-requests 2.34.2
-joblib 1.6.0
-pandas 3.1.2
-matplotlib 3.11.2
-statsmodels 0.15.0
-yfinance 1.8.0
-scipy 1.18.1
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+statsmodels==0.15.0
+joblib==1.6.0
+matplotlib==3.11.2
+requests==2.34.2
+yfinance==1.8.0

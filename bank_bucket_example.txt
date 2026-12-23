@@ -1,0 +1,32 @@
+Replace the tickers with a field like:
+    tickers = {
+        # G-SIB
+        "gsib_universal": ["JPM", "BAC", "C", "WFC"],
+        "gsib_custody_banks": ["BNY", "STT"],
+        # SIFI
+        "big_regionals": ["USB", "PNC", "TFC", "FITB", "KEY", "MTB", "RF", "HBAN"],
+        # Weird buisness models
+        "thrift_snls": ["WAFD", "CFFN", "TRST", "PROV", "WNEB"], #savings and loan association
+        "ny_nj_cre": ["FLG", "VLY", "DCOM", "OCFC", "BCBP", "CNOB"], #primary exposure to NY/NJ apartment-property market
+
+        #-- Below here is mostly not solvent enough, will relook at later
+        # above $10B
+        "above_10b_texas_gulf_energy": ["CFR", "BOKF", "IBOC", "HWC", "TRMK"],
+        "above_10b_west_asset_sensitive": ["ZION", "WAL", "EWBC"],
+        "above_10b_midwest": ["UMBF", "CBSH", "WTFC", "ONB"],
+        "above_10b_southeast_growth": ["FHN", "PNFP", "OZK"],
+        "above_10b_mid_atlantic": ["FNB", "FULT", "UBSI"],
+        # crossed $10B
+        "cross_10b_southeast": ["SSB", "SFNC", "RNST", "ABCB", "AUB", "TOWN", "SBCF", "FBNC"],
+        "cross_10b_northeast": ["WSFS", "INDB", "CBU", "NBTB", "EGBN", "NWBI"],
+        "cross_10b_midwest_appalachia": ["FRME", "BUSE", "EFSC", "WSBC", "FCF"],
+        "cross_10b_west": ["COLB", "BANR", "CVBF", "GBCI"],
+        # below $10B
+        "sub_10b_texas_oklahoma": ["FFIN", "BANF", "SBSI"],
+        "sub_10b_ohio_indiana_michigan": ["PRK", "PEBO", "GABC", "IBCP", "MBWM", "LCNB", "CIVB", "FMNB", "SBFG", "UBCP"],
+        "sub_10b_pennsylvania_mid_atlantic": ["STBA", "UVSP", "ACNB", "NWFL", "SHBI", "ORRF"],
+        "sub_10b_new_york_new_england": ["FISI", "TMP", "BHB", "UNB"],
+        "sub_10b_plains_ag": ["QCRH", "ATLO"],
+        "sub_10b_appalachia_southeast": ["CHCO", "NKSH", "FCBC"],
+        "sub_10b_california": ["WABC", "BMRC", "PFBC", "BSRR"],
+    }
