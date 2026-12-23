@@ -1,6 +1,6 @@
 import pandas as pd
 
-from .backtest import portfolio
+from .backtest import Portfolio
 from .cache import memory
 from .data import get_benchmarks, get_rates
 from .find_pairs import find_pairs
@@ -34,7 +34,7 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
     mean_arr, std_arr = spread_means.to_numpy(), spread_stds.to_numpy()
     close_arr = close_data.to_numpy()
 
-    trade_portfolio = portfolio(dates[start_time:],
+    trade_portfolio = Portfolio(dates[start_time:],
                                 ibkr_rates, risk_free_rates, benchmark_prices, settings)
     retest_time = settings.retest_time
     z_score_threshold = settings.z_score_threshold

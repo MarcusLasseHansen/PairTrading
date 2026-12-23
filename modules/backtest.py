@@ -130,7 +130,7 @@ class TradeLog:
         return self.to_df().groupby("reason")[col].agg(
             trades="count", winrate=lambda s: (s > 0.0).mean(), avg_pnl="mean")
 
-class portfolio:
+class Portfolio:
     def __init__(self, dates, benchmark_rates, risk_free_rates, benchmark_prices, settings):
         self.cash = settings.initial_capital
         self.initial_capital = settings.initial_capital

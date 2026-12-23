@@ -44,12 +44,18 @@ Free yfinance data excludes failed and acquired banks, so results are an upper b
 
 ## Reproduce
 
-pip install numpy pandas scipy statsmodels joblib matplotlib requests yfinance
-cp -r insample_data data                      # use oos_data for the oos_* presets
-cp presets/analysis_filter_bet.py settings.py
-python main.py
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 
-Each experiment has its own file in `presets/`. Delete `data/` before switching datasets.
+`python main --preset *preset*`
+Presets are defined in `PRESETS` in [settings.py](settings.py), each defining what differs from the baseline methodology in `Settings`. Without `--preset`, `baseline` is run.
+
+To reproduce any calculation within the report the instructions are given within the section for the report.
+
+Output files are written to the current directory and overwritten by the next run that uses the same name. Plots open in a window and are not saved, they must be saved manually if that is wanted.
+
+> *See [REPORT.md](REPORT.md#replication) for running with other data or settings.*
 
 ## References
 

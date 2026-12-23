@@ -14,7 +14,7 @@ Every 21 trading days, all pairs of ticker universe with a mean daily dollar vol
 - **Exit:** Exit at z = 0, or via a 126-trading-day time stop. Pairs which have had a (time-) stoploss activate may not enter a trade until it crosses zero again.
 
 The settings for the baseline are based on the literature for pairs trading [1] [2] [3] [4] [5] [6].
-Full baseline configuration: presets/baseline.py.
+Full baseline configuration: the defaults of `Settings` in settings.py (preset `baseline`). Run with `python main.py` or `python main.py --preset baseline`
 
 ### Cost Model
 Transaction costs are frequently the reported deciding factor in pairs-trading profitability. To avoid unrealistically profitable backtests, we models a retail Interactive Brokers Pro (Fixed) account with historically accurate daily interest rates:
@@ -42,7 +42,7 @@ The universe consists of 87 US-listed banks spanning G-SIBs to regional and comm
 
 > **Survivorship Bias:** Because this project relies on free yfinance data, failed or acquired banks are delisted and not available for the dataset. This introduces severe survivorship bias, particularly during the 2008 and 2023 banking crises. Results should therefore be interpreted as an upper bound.
 
-> **Note on Bucket Lookahead Bias:** The legacy sub-bucket definitions in settings.py were made using current bank sizes. Because intra-bucket pairings was abandoned, this was left unfixed.
+> **Note on Bucket Lookahead Bias:** The legacy sub-bucket definitions in bank_bucket_example.txt were made using current bank sizes. Because intra-bucket pairings was abandoned, this was left unfixed.
 
 **Kalman versus rolling OLS**
 Methodology:
@@ -97,7 +97,7 @@ Because no region is statistically significant, we avoid overfitting to noise an
 
 This leads us to conclude that the selection of which pairs to trade is the primary bottleneck for the profitability of the pair-trading strategy.
 
-To recreate the data run the settings specified in presets/kalman_param_scan.py
+To recreate the data run `python main.py --preset kalman_param_scan`
 
 ### Pair Selection
 
@@ -114,7 +114,7 @@ From this we see that cointegrated pairs have **0 out-of-sample persistence**. A
 
 Because Engle-Granger cointegration does not persist out-of-sample in this universe, **relying on it as a filter selects noise rather than durable mean-reverting spreads.**
 
-To reproduce this test see presets/cointegration_persistence.py
+To reproduce this test run `python main.py --preset cointegration_persistence`
 
 #### Pair-Selection Filters
 To test whether standard pair-selection filters actually separate mean-reverting trades from 126-day stoploss breaks, we run an uncapped simulation across all liquid pairs ($>= \$10000000$ daily dollar volume) and evaluate each resolved trade by whether it would have passed each filter at entry, if it would earn money, and if it reverted or triggered the stoploss.
@@ -185,7 +185,7 @@ Pairs that rank highest on stability or mean reversion have tighter spreads and 
 
 Both expt_profit Q1 and sigma Q5 pick the widest, most volatile spreads. On a huge divergence, even a partial rebound before the 126-day time stop often closes at a profit, roughly 60% of their stoploss exits still finish positive, while full reversions average +11% to +15%. In reality, the most volatile bank pairs are often stressed or failing banks. Because yfinance excludes delisted and bankrupt banks, every struggling bank in this dataset survived and eventually bounced back. Buying the beaten-down stock in a survivor-only dataset therefore harvests artificial rebounds while hiding the wipeouts. In live trading, these unstable pairs carry the worst crash risk and short-recall risk, so their apparent profits should be treated as a survivorship-bias artifact.
 
-Reproduce via presets/filter_rolling_ols_data.py, presets/filter_kalman_data.py
+To reproduce the trade data behind the filter and ranking tables run `python main.py --preset filter_rolling_ols_data` and `python main.py --preset filter_kalman_data`. Both write to filter_data.csv, so rename the file between runs.
 
 ### Applying the analysis
 The previous analysis sections imply that the most profitable settings would be the literature based parameters. The filter analysis suggests two approaches: Using the sigma ranking sorted by decending while the hl_hurst filter sorts out the worst breaks, and using the zero_crossings ranking. These two ranking/filter pairs respectively attempt to capture the most profitable pairs and the most surely mean-reverting pairs.
@@ -243,7 +243,7 @@ The final tested in-sample configurations are to be evaluated on 2024–2026. Si
 
 The only profitable (including interest) run is ranking by zero-crossing with no filters using the rolling_OLS method. Here the sharpe is 0.19, and the t-stat for positive alpha against spy is 0.42, thus this is just a lucky run. We can therefore conclude that neither the Kalman filter, nor the novel selection approach provides an edge in simple pairs trading.
 
-To replicate these results see presets/oos_filter_bet.py and presets/oos_zero_crossings.py
+To replicate these results run `python main.py --preset oos_filter_bet` and `python main.py --preset oos_zero_crossings`
 
 ### Conclusion
 We find no statistically significant evidence that a Kalman hedge ratio or the tested selection filters make pairs trading profitable after retail costs. The Kalman filter did not improve on rolling OLS. Engle-Granger cointegration showed no persistence: 7.83% of cointegrated pairs remained so, against 8.07% of other pairs becoming cointegrated. Losses came mainly from spreads that failed to revert, not from transaction costs. Half-life and Hurst filters reduced stop-loss rates, but not with a statistically significant improvement in returns. The best configuration reached a Sharpe of 0.60 excluding interest, but it was selected in-sample and its alpha was not significant. Because failed banks are missing from the data, even this modest result is likely optimistic.
@@ -252,10 +252,23 @@ We find no statistically significant evidence that a Kalman hedge ratio or the t
 The using half-life and Hurst filters instead of cointegration for pair selection is a most promising aveneu of further testing. Applying them to more advanced statistical arbitrage methods would be very interesting, as well as testing if they hold up in a survivorship free ticker universe.
 
 ## Replication
-To replicate any specific experiment, copy the contents of the referenced preset file from presets/ into settings.py and run main.py.
-The ticker data used for in-sample and out-of-sample is in insample_data/ and oos_data/.
+To replicate any specific experiment, install the dependencies and run main.py from the repository root with the referenced preset:
 
-> **Note on .data/:** Historical price and rate data is loaded from .data/ if the folder exists. When changing the ticker universe in settings.py, delete .data/ so fresh data are downloaded. Any trading day where a ticker has missing data is dropped across the universe, so verify that newly added tickers do not truncate the available history.
+`python -m venv .venv`
+`source .venv/bin/activate`
+`pip install -r requirements.txt`
+`python main.py --preset <name>`
+
+The presets are defined in PRESETS in settings.py, and each lists only what differs from the defaults in Settings. The ticker data used for in-sample and out-of-sample is in insample_data/ and oos_data/, and each preset selects the proper folder itself.
+
+Two optional arguments override the preset:
+- `--data <folder>`: load the data files from another folder.
+- `--experiment <name>`: run another experiment with the preset's settings: `backtest`, `compare`, `grid_search`, `persistence` or `filter_data`.
+
+To test other settings, add an entry to `PRESETS`.
+
+> *Note on data folders:* Existing files in the data folder are always reused, and only missing files are downloaded. When changing the tickers or dates in settings.py, pass a new folder with `--data` so fresh data are downloaded. Downloading rates requires a FRED API key in `fred_api_key` in settings.py.*
+> *Any trading day where a ticker has missing data is dropped across the universe, so verify that newly added tickers do not truncate the available history significantly.*
 
 ## References
 [1] B. H. Do and R. W. Faff, "Does Simple Pairs Trading Still Work?," *Financial Analysts Journal*, vol. 66, no. 4, pp. 83–95, Jul./Aug. 2010.
