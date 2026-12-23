@@ -34,9 +34,9 @@ This project seeks to answer if a Kalman filter hedge ratio model, or better pai
 
 - **Cointegration does not persist.** Only 7.83% of cointegrated pairs were still cointegrated over the next 504 days, against 8.07% of other pairs becoming cointegrated.
 - **Parameter tuning does not help.** Only 4 of 572 grid-search cells exceed t = 2, which does not survive a multiple-testing correction.
-- **The best result is not significant.** Its alpha against SPY has t = 1.82, before accounting for the number of configurations tried.
+- **The best result is not significant.** The rolling OLS method with the novel pair selection filters has an alpha against SPY of t = 1.82, this is even before accounting for the number of configurations tried.
 
-**Out-of-sample**, only the zero-crossings ranking with rolling OLS made money excluding interest. Its alpha was also insignificant (t ≈ 0.4, including interest).
+**Out-of-sample**, only the zero-crossings ranking with rolling OLS made money including interest. Its alpha was insignificant (t ≈ 0.4, including interest) as expected. Thus the methods do not beat the market both in- and out-of-sample excluding lucky runs.
 
 ## Limitations
 
