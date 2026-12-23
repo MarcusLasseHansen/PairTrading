@@ -7,6 +7,7 @@ from dataclasses import replace
 from statsmodels.api import OLS
 from joblib import Memory
 
+from modules.trading_rules import EntryGate, entry_signal, frozen_z, should_exit
 from modules.backtest import portfolio, sharpe_ratio
 from modules.data import download_data, get_data, download_rates, get_rates, download_benchmarks, get_benchmarks
 from modules.cache import memory
@@ -47,6 +48,7 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
     retest_time = settings.retest_time
     z_score_threshold = settings.z_score_threshold
     max_z_score = settings.maximum_z_score
+    gate = EntryGate(z_arr.shape[1], z_score_threshold)
     for split_indx in range(start_time, len(dates)):
         today = dates[split_indx]
         last_close = close_data_raw.iloc[split_indx - 1]
@@ -56,13 +58,7 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
             signal_date, fill_price = today, close_data_raw.iloc[split_indx]
         sig_row = split_indx - 1 if settings.buy_delay else split_indx
         z_row = z_scores.iloc[sig_row]
-        if split_indx == start_time:
-            tradeable = np.zeros(z_arr.shape[1], dtype=bool)
-        z_curr, z_prev = z_arr[sig_row], z_arr[sig_row - 1]
-        tradeable |= (z_curr * z_prev <= 0) # from stack overflow, when z-score crosses/touches zero
-        diverging = np.abs(z_curr) > z_score_threshold
-        can_enter = tradeable.copy()
-        tradeable &= ~diverging
+        can_enter = gate.update(z_arr[sig_row], z_arr[sig_row - 1])
 
 
         trade_portfolio.update_interest(last_close, today)
@@ -85,14 +81,11 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
                                    )
         for (ticker_x, ticker_y), pos in list(trade_portfolio.positions.items()):
             z_score = z_arr[sig_row, pair_col[(ticker_x,ticker_y)]]
-            exit_z = (((close_arr[sig_row, ticker_col[ticker_x]] - pos.entry_alpha - pos.entry_beta*close_arr[sig_row, ticker_col[ticker_y]])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if settings.freeze_at_trade else z_score
-            if pos.entry_signal == 1 and exit_z < settings.z_score_exit:
-                trade_portfolio.close_position((ticker_x,ticker_y),
-                                               fill_price,
-                                               signal_date,
-                                               today,
-                                               exit_z=exit_z)
-            elif pos.entry_signal == -1 and exit_z > -settings.z_score_exit:
+            exit_z = frozen_z(close_arr[sig_row, ticker_col[ticker_x]], close_arr[sig_row, ticker_col[ticker_y]],
+                              pos.entry_alpha, pos.entry_beta,
+                              pos.entry_mean_spread, pos.entry_standard_deviation
+                              ) if settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
+            if should_exit(pos.entry_signal, exit_z, settings.z_score_exit):
                 trade_portfolio.close_position((ticker_x,ticker_y),
                                                fill_price,
                                                signal_date,
@@ -125,42 +118,19 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
             if abs(z_score) > max_z_score:
                 continue
 
-            #long ticker_y, short ticker_x
-            if z_score > z_score_threshold:
-                trade_portfolio.open_position((ticker_x,ticker_y),
-                                              ticker_y, #long
-                                              ticker_x, #short
-                                              1/hedge_ratio,
-                                              signal_date,
-                                              today,
-                                              fill_price,
-                                              last_close,
-                                              1,
-                                              new_pairs[(ticker_x,ticker_y)],
-                                              alpha_arr[sig_row, col],
-                                              hedge_ratio,
-                                              std_arr[sig_row, col],
-                                              mean_arr[sig_row, col],
-                                              z_score)
-                open_tickers = {t for p in trade_portfolio.positions.values() for t in (p.long_ticker, p.short_ticker)}
-                #long ticker_x, short ticker_y
-            elif z_score < -z_score_threshold:
-                trade_portfolio.open_position((ticker_x,ticker_y),
-                                              ticker_x, #long
-                                              ticker_y, #short
-                                              hedge_ratio,
-                                              signal_date,
-                                              today,
-                                              fill_price,
-                                              last_close,
-                                              -1,
-                                              new_pairs[(ticker_x,ticker_y)],
-                                              alpha_arr[sig_row, col],
-                                              beta_arr[sig_row, col],
-                                              std_arr[sig_row, col],
-                                              mean_arr[sig_row, col],
-                                              z_score)
-                open_tickers = {t for p in trade_portfolio.positions.values() for t in (p.long_ticker, p.short_ticker)}
+            signal = entry_signal(z_score, z_score_threshold)
+            if signal == 0:
+                continue
+            if signal == 1:
+                long_ticker, short_ticker, beta = ticker_y, ticker_x, 1 / hedge_ratio
+            else:
+                long_ticker, short_ticker, beta = ticker_x, ticker_y, hedge_ratio
+            trade_portfolio.open_position((ticker_x, ticker_y), long_ticker, short_ticker, beta,
+                                          signal_date, today, fill_price, last_close, signal,
+                                          new_pairs[(ticker_x, ticker_y)], alpha_arr[sig_row, col],
+                                          hedge_ratio, std_arr[sig_row, col], mean_arr[sig_row, col],
+                                          z_score)
+            open_tickers = {t for p in trade_portfolio.positions.values() for t in (p.long_ticker, p.short_ticker)}
         trade_portfolio.record_metrics(today, close_data_raw.iloc[split_indx])
     return trade_portfolio
 
@@ -475,6 +445,7 @@ if __name__ == "__main__":
         blocked_pairs = []
         pair_log = pd.DataFrame()
 
+        gate = EntryGate(z_arr.shape[1], z_score_threshold)
         for split_indx in range(start_time, len(dates)):
             today = dates[split_indx]
             last_close = close_data_raw.iloc[split_indx - 1]
@@ -484,13 +455,7 @@ if __name__ == "__main__":
                 signal_date, fill_price = today, close_data_raw.iloc[split_indx]
             sig_row = split_indx - 1 if settings.buy_delay else split_indx
             z_row = z_scores.iloc[sig_row]
-            if split_indx == start_time:
-                tradeable = np.zeros(z_arr.shape[1], dtype=bool)
-            z_curr, z_prev = z_arr[sig_row], z_arr[sig_row - 1]
-            tradeable |= (z_curr * z_prev <= 0) # from stack overflow, when z-score crosses/touches zero
-            diverging = np.abs(z_curr) > z_score_threshold
-            can_enter = tradeable.copy()
-            tradeable &= ~diverging
+            can_enter = gate.update(z_arr[sig_row], z_arr[sig_row - 1])
 
             to_be_closed = []
             now = dates.get_loc(signal_date)
@@ -547,14 +512,14 @@ if __name__ == "__main__":
                 entry_beta = pair_log.loc[name_key, "entry_beta"]
                 entry_standard_deviation = pair_log.loc[name_key, "entry_standard_deviation"]
                 entry_mean_spread = pair_log.loc[name_key, "entry_mean_spread"]
-                entry_signal = pair_log.loc[name_key, "entry_signal"]
-                exit_z = (((close_arr[sig_row, ticker_col[ticker_x]] - entry_alpha - entry_beta*close_arr[sig_row, ticker_col[ticker_y]])/(1+entry_beta))-entry_mean_spread)/entry_standard_deviation if settings.freeze_at_trade else z_score
-                if entry_signal == 1 and exit_z < settings.z_score_exit:
+                signal = pair_log.loc[name_key, "entry_signal"]
+                exit_z = frozen_z(close_arr[sig_row, ticker_col[ticker_x]], close_arr[sig_row, ticker_col[ticker_y]],
+                                  entry_alpha, entry_beta,
+                                  entry_mean_spread, entry_standard_deviation
+                                  ) if settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
+                if should_exit(pos.entry_signal, exit_z, settings.z_score_exit):
                     log_exit((ticker_x, ticker_y), "reversion", fill_price, today)
                     closed_today.append((ticker_x,ticker_y))
-                elif entry_signal == -1 and exit_z > -settings.z_score_exit:
-                    log_exit((ticker_x, ticker_y), "reversion", fill_price, today)
-                    closed_today.append((ticker_x, ticker_y))
             for key in closed_today:
                 del open_pairs[key]
 
@@ -579,39 +544,26 @@ if __name__ == "__main__":
                     continue
 
                 #long ticker_y, short ticker_x
-                if z_score > z_score_threshold:
-                    open_pairs[(ticker_x,ticker_y)] = signal_date
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "open"] = True
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "reason"] = None
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_alpha"] = alpha_arr[sig_row, col]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_beta"] = hedge_ratio
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_standard_deviation"] = std_arr[sig_row, col]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_mean_spread"] = mean_arr[sig_row, col]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_signal"] = 1
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_px_x"] = fill_price.at[ticker_x]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_px_y"] = fill_price.at[ticker_y]
-                    for filter_type in order_of_filters.keys():
-                        pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), filter_type] = (ticker_x,ticker_y) in filter_dict[filter_type]
-                    for ranking_type in order_of_rankings.keys():
-                        pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "rank_" + ranking_type] =  ranking_dict[ranking_type].get((ticker_x, ticker_y), np.nan)
-
-                    #long ticker_x, short ticker_y
-                elif z_score < -z_score_threshold:
-                    open_pairs[(ticker_x,ticker_y)] = signal_date
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "open"] = True
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "reason"] = None
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_alpha"] = alpha_arr[sig_row, col]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_beta"] = beta_arr[sig_row, col]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_standard_deviation"] = std_arr[sig_row, col]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_mean_spread"] = mean_arr[sig_row, col]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_signal"] = -1
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_px_x"] = fill_price.at[ticker_x]
-                    pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "entry_px_y"] = fill_price.at[ticker_y]
-                    for filter_type in order_of_filters.keys():
-                        pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), filter_type] = (ticker_x,ticker_y) in filter_dict[filter_type]
-                    for ranking_type in order_of_rankings.keys():
-                        pair_log.loc[ticker_x+ticker_y+str(open_pairs[ticker_x,ticker_y]), "rank_" + ranking_type] =  ranking_dict[ranking_type].get((ticker_x, ticker_y), np.nan)
-
+                signal = entry_signal(z_score, z_score_threshold)
+                if signal == 0:
+                    continue
+                open_pairs[(ticker_x, ticker_y)] = signal_date
+                name = ticker_x + ticker_y + str(signal_date)
+                temp_values = {"open": True,
+                          "reason": None,
+                          "entry_alpha": alpha_arr[sig_row, col],
+                          "entry_beta": hedge_ratio,
+                          "entry_standard_deviation": std_arr[sig_row, col],
+                          "entry_mean_spread": mean_arr[sig_row, col],
+                          "entry_signal": signal,
+                          "entry_px_x": fill_price.at[ticker_x],
+                          "entry_px_y": fill_price.at[ticker_y]}
+                for filter_type in order_of_filters:
+                    temp_values[filter_type] = (ticker_x, ticker_y) in filter_dict[filter_type]
+                for ranking_type in order_of_rankings:
+                    temp_values["rank_" + ranking_type] = ranking_dict[ranking_type].get((ticker_x, ticker_y), np.nan)
+                for column, value in temp_values.items():
+                    pair_log.loc[name, column] = value
         print(pair_log)
         pair_log.to_csv("filter_data.csv")
 

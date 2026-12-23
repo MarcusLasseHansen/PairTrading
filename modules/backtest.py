@@ -3,6 +3,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from dataclasses import dataclass
 from statsmodels.api import OLS, add_constant
+from .trading_rules import frozen_z
 
 def sharpe_ratio(port_return, annual_riskfree_rate):
     daily_rf = (1 + annual_riskfree_rate) ** (1 / 252) - 1
@@ -474,7 +475,10 @@ class portfolio:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
                 if now - dates.get_loc(pos.entry_signal_date) > self.settings.max_halflife_time * pos.half_life:
-                    exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
+                    exit_z = frozen_z(signal_close_data[ticker_x], signal_close_data[ticker_y],
+                                      pos.entry_alpha, pos.entry_beta,
+                                      pos.entry_mean_spread, pos.entry_standard_deviation
+                                      ) if self.settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
                     self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="time_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
@@ -483,7 +487,10 @@ class portfolio:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
                 if now - dates.get_loc(pos.entry_signal_date) > self.settings.abs_time_max_days:
-                    exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
+                    exit_z = frozen_z(signal_close_data[ticker_x], signal_close_data[ticker_y],
+                                      pos.entry_alpha, pos.entry_beta,
+                                      pos.entry_mean_spread, pos.entry_standard_deviation
+                                      ) if self.settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
                     self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="abs_time_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
@@ -492,7 +499,10 @@ class portfolio:
             for (ticker_x,ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
                 if pair in stopped: continue
-                exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
+                exit_z = frozen_z(signal_close_data[ticker_x], signal_close_data[ticker_y],
+                                  pos.entry_alpha, pos.entry_beta,
+                                  pos.entry_mean_spread, pos.entry_standard_deviation
+                                  ) if self.settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
                 long_px = check_price[pos.long_ticker]
                 short_px = check_price[pos.short_ticker]
                 fees = pos.entry_fee + self.calc_close_fees(pos.long_shares, long_px, pos.short_shares, short_px)
@@ -508,7 +518,10 @@ class portfolio:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
                 if pair in stopped: continue
-                exit_z = (((signal_close_data[ticker_x] - pos.entry_alpha - pos.entry_beta*signal_close_data[ticker_y])/(1+pos.entry_beta))-pos.entry_mean_spread)/pos.entry_standard_deviation if self.settings.freeze_at_trade else z_scores[(ticker_x,ticker_y)]
+                exit_z = frozen_z(signal_close_data[ticker_x], signal_close_data[ticker_y],
+                                  pos.entry_alpha, pos.entry_beta,
+                                  pos.entry_mean_spread, pos.entry_standard_deviation
+                                  ) if self.settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
                 if (exit_z - pos.entry_z_score) * pos.entry_signal >= self.settings.divergence_sigma:
                     self.close_position(pair, fill_price, signal_date, fill_date, reason="divergence_stoploss", exit_z=exit_z)
                     self.blocked_pairs.add(pair)
