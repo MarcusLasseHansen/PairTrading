@@ -34,7 +34,6 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
 
     daily_risk_free = (1 + kalman_portfolio.risk_free_rates) ** (1 / 252) - 1
     rf_curve = kalman_portfolio.initial_capital * (1 + daily_risk_free.shift(1, fill_value=0)).cumprod()
-    daily_benchmark = (1 + kalman_portfolio.benchmark_rates) ** (1 / 252) - 1
     ax2.set_title("Equity curve with interest")
     ax2.minorticks_on()
     ax2.grid(which="major", axis="both", linewidth=0.8, alpha=0.7)

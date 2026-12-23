@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 from modules.engine import start_main_loop
 from dataclasses import replace
+from statsmodels.api import OLS
 
 def run(settings, close_data_raw, open_data_raw, volume_data):
     original = replace(settings)

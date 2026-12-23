@@ -601,7 +601,6 @@ class portfolio:
 
         daily_risk_free = (1 + self.risk_free_rates) ** (1 / 252) - 1
         rf_curve = self.initial_capital * (1 + daily_risk_free.shift(1, fill_value=0)).cumprod()
-        daily_benchmark = (1 + self.benchmark_rates) ** (1 / 252) - 1
         fig, ax = plt.subplots()
         ax.set_title("Equity curve")
         ax.minorticks_on()

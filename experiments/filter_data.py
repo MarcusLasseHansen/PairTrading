@@ -96,13 +96,11 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
     gate = EntryGate(z_arr.shape[1], z_score_threshold)
     for split_indx in range(start_time, len(dates)):
         today = dates[split_indx]
-        last_close = close_data_raw.iloc[split_indx - 1]
         if settings.buy_delay:
             signal_date, fill_price = dates[split_indx - 1], open_data_raw.iloc[split_indx]
         else:
             signal_date, fill_price = today, close_data_raw.iloc[split_indx]
         sig_row = split_indx - 1 if settings.buy_delay else split_indx
-        z_row = z_scores.iloc[sig_row]
         can_enter = gate.update(z_arr[sig_row], z_arr[sig_row - 1])
 
         to_be_closed = []
@@ -165,7 +163,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
                               entry_alpha, entry_beta,
                               entry_mean_spread, entry_standard_deviation
                               ) if settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
-            if should_exit(pos.entry_signal, exit_z, settings.z_score_exit):
+            if should_exit(signal, exit_z, settings.z_score_exit):
                 log_exit((ticker_x, ticker_y), "reversion", fill_price, today)
                 closed_today.append((ticker_x,ticker_y))
         for key in closed_today:

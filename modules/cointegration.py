@@ -7,8 +7,6 @@ from statsmodels.stats.multitest import multipletests
 from statsmodels.tsa.vector_ar.vecm import coint_johansen
 import warnings
 
-from .cache import memory
-
 #for parrallelization
 def _coint_pair(x, y, method, johan_alpha):
     if method == "eg":

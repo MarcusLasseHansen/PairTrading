@@ -1,6 +1,4 @@
 #Note: all "time" things are in trading days as data is expected to be daily
-
-import os
 from dataclasses import dataclass, field, replace
 
 BANKS = ["JPM", "BAC", "C", "WFC", "BNY", "STT", "USB", "PNC", "TFC", "FITB", "KEY", "MTB", "RF", "HBAN", "CFR", "BOKF", "IBOC", "HWC", "TRMK", "ZION", "WAL", "EWBC", "UMBF", "CBSH", "WTFC", "ONB", "FHN", "PNFP", "OZK", "FNB", "FULT", "UBSI", "SSB", "SFNC", "RNST", "ABCB", "AUB", "TOWN", "SBCF", "FBNC", "WSFS", "INDB", "CBU", "NBTB", "EGBN", "NWBI", "FRME", "BUSE", "EFSC", "WSBC", "FCF", "COLB", "BANR", "CVBF", "GBCI", "FFIN", "BANF", "SBSI", "PRK", "PEBO", "GABC", "IBCP", "MBWM", "LCNB", "CIVB", "FMNB", "SBFG", "UBCP", "STBA", "UVSP", "ACNB", "NWFL", "SHBI", "ORRF", "FISI", "TMP", "BHB", "UNB", "QCRH", "ATLO", "CHCO", "NKSH", "FCBC", "WABC", "BMRC", "PFBC", "BSRR"]
