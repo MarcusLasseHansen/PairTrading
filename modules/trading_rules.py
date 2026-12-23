@@ -2,7 +2,7 @@ import numpy as np
 
 def frozen_z(log_x, log_y, alpha, beta, mean, std):
     #Z-score of the spread, using the values frozen at entry
-    spread = (log_x - alpha - beta * log_y) / (1 + beta)
+    spread = (log_x - alpha - beta * log_y) / (1 + abs(beta))
     return (spread - mean) / std
 
 

@@ -9,11 +9,9 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
     close_data = np.log(close_data_raw)
     dates = close_data_raw.index
 
-    def daily_pnl_hac(trade_portfolio):
-        # really sketchy way of doing newey west t-stat estimation
-        # finds the mean by: y_t = \beta * 1 +\epsilon
-        # then tests against the null hyptothesis of: \beta = 0
-        daily_pnl = trade_portfolio.equity_no_int_curve.diff().dropna()
+    def daily_ret_hac(trade_portfolio):
+        # Newey-West (HAC) t-statistic for null hypothesis: E[daily_return] = 0
+        daily_pnl = trade_portfolio.equity_no_int_curve.pct_change().dropna()
         if len(daily_pnl) < 2 or daily_pnl.std() == 0: return (np.nan, np.nan)
         lags = int(4 * (len(daily_pnl) / 100) ** (2 / 9))
         fit = OLS(daily_pnl.to_numpy(), np.ones(len(daily_pnl))).fit(cov_type="HAC", cov_kwds={"maxlags": lags})
@@ -43,7 +41,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
             settings.z_score_threshold = _z
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                               close_data, settings, dates)
-            tval, pval = daily_pnl_hac(trade_portfolio)
+            tval, pval = daily_ret_hac(trade_portfolio)
             init_z_tval.loc[_init_time, _z] = tval
             init_z_pval.loc[_init_time, _z] = pval
             init_z_trades.loc[_init_time, _z] = len(trade_portfolio.trade_log)
@@ -62,7 +60,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
             settings.abs_time_max_days = _stop
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                               close_data, settings, dates)
-            tval, pval = daily_pnl_hac(trade_portfolio)
+            tval, pval = daily_ret_hac(trade_portfolio)
             init_stop_tval.loc[_init_time, _stop] = tval
             init_stop_pval.loc[_init_time, _stop] = pval
             init_stop_trades.loc[_init_time, _stop] = len(trade_portfolio.trade_log)
@@ -81,7 +79,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
             settings.z_score_threshold = _z
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                               close_data, settings, dates)
-            tval, pval = daily_pnl_hac(trade_portfolio)
+            tval, pval = daily_ret_hac(trade_portfolio)
             a_z_tval.loc[_a, _z] = tval
             a_z_pval.loc[_a, _z] = pval
             a_z_trades.loc[_a, _z] = len(trade_portfolio.trade_log)
@@ -100,7 +98,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
             settings.abs_time_max_days = _stop
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
                                               close_data, settings, dates)
-            tval, pval = daily_pnl_hac(trade_portfolio)
+            tval, pval = daily_ret_hac(trade_portfolio)
             a_stop_tval.loc[_a, _stop] = tval
             a_stop_pval.loc[_a, _stop] = pval
             a_stop_trades.loc[_a, _stop] = len(trade_portfolio.trade_log)

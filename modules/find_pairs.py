@@ -5,6 +5,24 @@ from .half_life import calc_half_life
 from .integration_order import check_integration_order
 from .cointegration import calc_coint, significant_pairs
 
+def calc_static_spread(close_data, pairs):
+    # Calculate a fixed hedge ratio spread in the selection window via OLS
+    # This is so that half-life and hurst isn't calculated on the adaptive hedge ratios
+    out = {}
+    for x, y in pairs:
+        sx = close_data[x].to_numpy()
+        sy = close_data[y].to_numpy()
+        sx_c = sx - sx.mean()
+        sy_c = sy - sy.mean()
+        if var_y == 0:
+            out[(x, y)] = pd.Series(np.nan, index=close_data.index)
+            continue
+        beta = np.dot(sx_c, sy_c) / var_y
+        alpha = sx.mean() - beta * sy.mean()
+        spread = (sx - alpha - beta * sy) / (1.0 + abs(beta))
+        out[(x, y)] = pd.Series(spread, index=close_data.index)
+    return out
+
 def hurst(series, max_lag, q=1):
     x = np.asarray(series, dtype=float)
     if not np.all(np.isfinite(x)):
@@ -86,17 +104,23 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
         pairs_to_trade = [(x,y) for x,y in pairs_to_trade
                           if max_size_diff * min(dollar_volume[x],dollar_volume[y]) >= max(dollar_volume[x],dollar_volume[y])]
 
+    eval_spreads = (
+        _static_window_spreads(close_data, pairs_to_trade)
+        if settings.freeze_at_trade
+        else spreads
+    )
+
     # 7. Hurst exponent
     if settings.hurst_filter or settings.pair_ranking == "hurst_exp":
         hurst_df = pd.DataFrame(columns=close_data.columns, index=close_data.columns)
         for ticker_x, ticker_y in pairs_to_trade:
-            hurst_df.at[ticker_x,ticker_y] = hurst(spreads[(ticker_x,ticker_y)].to_numpy(),settings.hurst_max_lag)
+            hurst_df.at[ticker_x, ticker_y] = hurst(eval_spreads[(ticker_x, ticker_y)].to_numpy(), settings.hurst_max_lag)
         if settings.hurst_filter:
             pairs_to_trade = [(ticker_x,ticker_y) for ticker_x,ticker_y in pairs_to_trade if hurst_df.at[ticker_x,ticker_y] < settings.hurst_limit]
 
     # 8. Half-life
     if settings.hl_filter or settings.halflife_time_stoploss:
-        hl_df = calc_half_life(close_data, spreads, pairs_to_trade)
+        hl_df = calc_half_life(close_data, eval_spreads, pairs_to_trade)
         valid_hl = (hl_df >= settings.min_half_life) & (hl_df <= settings.max_half_life)
 
     # 9. Ranking

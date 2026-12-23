@@ -1,3 +1,7 @@
+# This project is still under construction and is actively getting worked on!
+
+
+
 # Pairs Trading US Banks: Kalman Filter vs. Rolling OLS
 
 This project seeks to answer if a Kalman filter hedge ratio model, or better pair selection than cointegration, can make equity pairs trading profitable after realistic retail costs. This project tests both on 87 US-listed banks, in-sample (2008–2023) and out-of-sample (2024–2026).
