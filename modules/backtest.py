@@ -136,7 +136,6 @@ class Portfolio:
         self.initial_capital = settings.initial_capital
         self.positions = {}
         self.trading_dates = pd.DatetimeIndex(dates)
-        self.blocked_pairs = set()
         self.last_exit_signal_date = {}
         self.max_open_trades = settings.max_pairs
         self.settings = settings
@@ -174,6 +173,8 @@ class Portfolio:
         self.trade_log = TradeLog()
         self.max_drawdown = 0.0
         self.peak_value = 0.0
+        self.max_drawdown_no_int = 0.0
+        self.peak_value_no_int = 0.0
         self.cash_interest_earned = 0.0
 
         self.equity_curve = pd.Series(index=dates)
@@ -389,12 +390,17 @@ class Portfolio:
 
     def update_max_drawdown(self,prices):
         equity = self.equity(prices)
-        if self.peak_value < equity:
+        if equity > self.peak_value:
             self.peak_value = equity
-        else:
-            drawdown = (self.peak_value - equity)/self.peak_value*100
-            if self.max_drawdown < drawdown:
-                self.max_drawdown = drawdown
+        elif self.peak_value > 0:
+            drawdown = (self.peak_value - equity) / self.peak_value * 100
+            self.max_drawdown = max(self.max_drawdown, drawdown)
+        equity_no_int = equity - self.cash_interest_earned
+        if equity_no_int > self.peak_value_no_int:
+            self.peak_value_no_int = equity_no_int
+        elif self.peak_value_no_int > 0:
+            dd_no_int = (self.peak_value_no_int - equity_no_int) / self.peak_value_no_int * 100
+            self.max_drawdown_no_int = max(self.max_drawdown_no_int, dd_no_int)
 
     def cash_consistency(self):
         pnl = self.equity_curve.dropna().diff()
@@ -422,19 +428,32 @@ class Portfolio:
         years = len(self.equity_no_int_curve.dropna()) / 252
         gross = self.gross_dollars_curve.dropna()
         strategy_pnl = self.equity_no_int_curve.dropna().iloc[-1] - self.initial_capital
+        winners = sorted([p for p in trades.pnl("net") if p > 0], reverse=True)
+        if winners:
+            half_profit = sum(winners) * 0.50
+            running = 0.0
+            top_50_count = 0
+            for w in winners:
+                running += w
+                top_50_count += 1
+                if running >= half_profit:
+                    break
+        else:
+            top_50_count = 0
         print("Total trades:", len(trades))
         print("Winrate (raw):", trades.winrate("raw"))
         print("Winrate (after fees):", trades.winrate("fees"))
         print("Winrate (after fees + borrow):", trades.winrate("net"))
         print("Profit factor (after fees + borrow):", trades.profit_factor("net"))
         print("Avg pnl per trade (after fees + borrow):", trades.pnl("net").mean())
-        print("Amount of trades making up 50% of profits:", 1+next(top[0] for top in enumerate([sum(sorted(trades.pnl("net"),reverse=True)[i] for i in range(1+indx)) for indx in range(len(trades.pnl("net")))]) if top[1] >= sum(pnl for pnl in trades.pnl("net") if pnl > 0) * 0.50))
+        print("Amount of trades making up 50% of profits:", top_50_count)
         print("Total fees:", trades.total_fees())
         print("Total borrow cost:", trades.total_borrow_cost())
         print("Average holding period (trading days):", held.mean())
         print("Max and min holding period (trading days):", held.max(), held.min())
-        print("CAGR:", (self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1)
-        print("Max Drawdown: " + str(self.max_drawdown) + "%")
+        print(f"Max Drawdown (incl. interest):", self.max_drawdown)
+        print(f"Max Drawdown (excl. interest):", self.max_drawdown_no_int)
+        print("Calmar ratio (excl. interest):", (((self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1) * 100 / self.max_drawdown_no_int) if self.max_drawdown_no_int > 0 else np.nan)
         print("Avg gross exposure:", g.mean())
         print("Max gross exposure:", g.max())
         print("Avg net exposure:", n.mean())
@@ -463,11 +482,6 @@ class Portfolio:
         self.cash_curve.at[date] = self.cash
         self.cumulative_return.at[date] = ( self.equity_curve.at[date] / self.initial_capital ) - 1
 
-    def update_blocked_pairs(self, z_scores):
-        for pair in list(self.blocked_pairs):
-            if abs(z_scores[pair]) < self.settings.z_score_threshold:
-                self.blocked_pairs.discard(pair)
-
     def stop_loss(self, signal_date, check_price, fill_date, fill_price, dates, z_scores, signal_close_data):
         stopped = []
         now = dates.get_loc(signal_date)
@@ -480,7 +494,6 @@ class Portfolio:
                                       pos.entry_mean_spread, pos.entry_standard_deviation
                                       ) if self.settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
                     self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="time_stoploss", exit_z=exit_z)
-                    self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
 
         if self.settings.abs_time_stoploss:
@@ -492,7 +505,6 @@ class Portfolio:
                                       pos.entry_mean_spread, pos.entry_standard_deviation
                                       ) if self.settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
                     self.close_position((ticker_x,ticker_y), fill_price, signal_date, fill_date, reason="abs_time_stoploss", exit_z=exit_z)
-                    self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
 
         if self.settings.disaster_stoploss:
@@ -511,7 +523,6 @@ class Portfolio:
                 #print(f"{pnl: .4f} {pos.entry_gross: .4f} {pnl/pos.entry_gross: .4f} {signal_date} {(signal_date-pos.entry_signal_date).days}")
                 if pnl/pos.entry_gross <= -self.settings.max_disaster:
                     self.close_position(pair, fill_price, signal_date, fill_date, reason="disaster_stoploss", exit_z=exit_z)
-                    self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
 
         if self.settings.divergence_stop_loss:
@@ -524,7 +535,6 @@ class Portfolio:
                                   ) if self.settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
                 if (exit_z - pos.entry_z_score) * pos.entry_signal >= self.settings.divergence_sigma:
                     self.close_position(pair, fill_price, signal_date, fill_date, reason="divergence_stoploss", exit_z=exit_z)
-                    self.blocked_pairs.add(pair)
                     stopped.append((ticker_x,ticker_y))
 
         return stopped
@@ -573,14 +583,14 @@ class Portfolio:
 
     def alpha_beta(self):
         daily_rf = (1 + self.risk_free_rates) ** (1 / 252) - 1
-        curves = {"": (self.equity_curve.pct_change(), daily_rf if self.accrue_interest else 0.0)}
+        curves = {"": (self.equity_curve.pct_change() - (daily_rf if self.accrue_interest else 0.0))}
         if self.accrue_interest:
             curves[" no interest"] = (self.equity_no_int_curve.pct_change(), 0.0)
         ticker_width = max(len(t + suffix) for t in self.benchmark_prices.columns for suffix in curves)
         for ticker in self.benchmark_prices.columns:
-            bench_ret = self.benchmark_prices[ticker].pct_change()
+            bench_ret = self.benchmark_prices[ticker].pct_change() - daily_rf
             for suffix, (port_ret, rf) in curves.items():
-                temp_data = pd.concat([port_ret - rf, bench_ret - rf], axis=1, keys=["port", "bench"]).dropna()
+                temp_data = pd.concat([port_ret, bench_ret], axis=1, keys=["port", "bench"]).dropna()
                 size = len(temp_data)
                 lags = int(4 * (size / 100) ** (2 / 9)) # Newey & Wests standard general rule
                 # We use HAC as we expect periods of different volitility to produce uneven residuals -> Heteroskedasticity

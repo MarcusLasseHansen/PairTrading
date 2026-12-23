@@ -14,6 +14,7 @@ def calc_static_spread(close_data, pairs):
         sy = close_data[y].to_numpy()
         sx_c = sx - sx.mean()
         sy_c = sy - sy.mean()
+        var_y = np.dot(sy_c, sy_c)
         if var_y == 0:
             out[(x, y)] = pd.Series(np.nan, index=close_data.index)
             continue
@@ -105,7 +106,7 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
                           if max_size_diff * min(dollar_volume[x],dollar_volume[y]) >= max(dollar_volume[x],dollar_volume[y])]
 
     eval_spreads = (
-        _static_window_spreads(close_data, pairs_to_trade)
+        calc_static_spread(close_data, pairs_to_trade)
         if settings.freeze_at_trade
         else spreads
     )

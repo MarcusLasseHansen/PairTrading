@@ -90,7 +90,6 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
     filter_dict = {}
     ranking_dict = {}
     open_pairs = {}
-    blocked_pairs = []
     pair_log = pd.DataFrame()
 
     gate = EntryGate(z_arr.shape[1], z_score_threshold)
@@ -103,22 +102,12 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         sig_row = split_indx - 1 if settings.buy_delay else split_indx
         can_enter = gate.update(z_arr[sig_row], z_arr[sig_row - 1])
 
-        to_be_closed = []
         now = dates.get_loc(signal_date)
-        for key, item in open_pairs.items():
-            if now - dates.get_loc(item) > settings.abs_time_max_days:
-                to_be_closed.append(key)
-        blocked_pairs = blocked_pairs + to_be_closed
-        for key in to_be_closed:
+        stopped_today = [key for key, entry_date in open_pairs.items()
+                         if now - dates.get_loc(entry_date) > settings.abs_time_max_days]
+        for key in stopped_today:
             log_exit(key, "stoploss", fill_price, today)
             del open_pairs[key]
-        to_be_closed = []
-        for key in blocked_pairs:
-            z_score = z_arr[sig_row, pair_col[key]]
-            if abs(z_score) < settings.z_score_threshold:
-                to_be_closed.append(key)
-        for key in to_be_closed:
-            blocked_pairs.remove(key)
 
         #make this liquidity filter only
         if (split_indx - start_time) % retest_time == 0:
@@ -150,7 +139,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
                 ranking_dict[ranking_type] = {p: i / len(ranked) for i, p in enumerate(ranked)}  # 0 = best
 
 
-        closed_today = []
+        reverted_today = []
         for (ticker_x, ticker_y), date in open_pairs.items():
             z_score = z_arr[sig_row, pair_col[(ticker_x,ticker_y)]]
             name_key = ticker_x+ticker_y+str(date)
@@ -162,19 +151,18 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
             exit_z = frozen_z(close_arr[sig_row, ticker_col[ticker_x]], close_arr[sig_row, ticker_col[ticker_y]],
                               entry_alpha, entry_beta,
                               entry_mean_spread, entry_standard_deviation
-                              ) if settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
+                              ) if settings.freeze_at_trade else z_score
             if should_exit(signal, exit_z, settings.z_score_exit):
                 log_exit((ticker_x, ticker_y), "reversion", fill_price, today)
-                closed_today.append((ticker_x,ticker_y))
-        for key in closed_today:
+                reverted_today.append((ticker_x,ticker_y))
+        for key in reverted_today:
             del open_pairs[key]
+        reverted_today = set(stopped_today + reverted_today)
 
         for ticker_x, ticker_y in new_pairs:
             if (ticker_x, ticker_y) in open_pairs.keys():
                 continue
             if (ticker_x, ticker_y) in closed_today:
-                continue
-            if (ticker_x, ticker_y) in blocked_pairs:
                 continue
 
             col = pair_col[(ticker_x,ticker_y)]

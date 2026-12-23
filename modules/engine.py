@@ -60,7 +60,6 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
                                   dates,
                                   z_row,
                                   close_data.iloc[sig_row])
-        trade_portfolio.update_blocked_pairs(z_row)
         if (split_indx - start_time) % retest_time == 0:
             new_pairs = find_pairs(close_data[split_indx-pair_find_period:split_indx],
                                    close_data_raw[split_indx-pair_find_period:split_indx],
@@ -75,7 +74,7 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
             exit_z = frozen_z(close_arr[sig_row, ticker_col[ticker_x]], close_arr[sig_row, ticker_col[ticker_y]],
                               pos.entry_alpha, pos.entry_beta,
                               pos.entry_mean_spread, pos.entry_standard_deviation
-                              ) if settings.freeze_at_trade else z_scores[(ticker_x, ticker_y)]
+                              ) if settings.freeze_at_trade else z_score
             if should_exit(pos.entry_signal, exit_z, settings.z_score_exit):
                 trade_portfolio.close_position((ticker_x,ticker_y),
                                                fill_price,
@@ -90,8 +89,6 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
             if ticker_x in open_tickers or ticker_y in open_tickers: # So we don't put all of our money in one stock
                 continue
             if (ticker_x, ticker_y) in trade_portfolio.positions.keys():
-                continue
-            if (ticker_x, ticker_y) in trade_portfolio.blocked_pairs:
                 continue
             if trade_portfolio.last_exit_signal_date.get((ticker_x, ticker_y)) ==  signal_date:
                 continue
