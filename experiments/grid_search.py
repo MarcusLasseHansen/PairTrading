@@ -11,7 +11,7 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     dates = close_data_raw.index
 
     def daily_ret_hac(trade_portfolio):
-        # Newey-West (HAC) t-statistic for null hypothesis: E[daily_return] = 0
+        # Newey-West (HAC) t-statistic for null hypothesis: Expt_val(daily_return) = 0
         daily_pnl = trade_portfolio.equity_no_int_curve.pct_change().dropna()
         if len(daily_pnl) < 2 or daily_pnl.std() == 0: return (np.nan, np.nan)
         lags = int(4 * (len(daily_pnl) / 100) ** (2 / 9))

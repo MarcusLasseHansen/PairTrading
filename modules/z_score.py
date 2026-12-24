@@ -1,10 +1,6 @@
 import pandas as pd
 import numpy as np
-from .cache import memory
 
-##TODO fix all docstrings, they're all out of date
-
-@memory.cache
 def get_trade_data( close_data,
                     tickers_frozenset,
                     train_time=125,
