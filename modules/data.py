@@ -15,7 +15,7 @@ def download_data(settings):
                          , interval="1d"
                          , start=settings.start_date
                          , end=settings.end_date
-                         , auto_adjust=True
+                         , auto_adjust=False
                        )
 
     data = data.dropna(how="all",axis="columns")
@@ -27,9 +27,9 @@ def get_data(settings):
     if not os.path.isfile(f"{settings.data_dir}/data.csv"):
         raise Exception(f"\nAttempted to import {settings.data_dir}/data.csv, it is not a file")
     temp_data = pd.read_csv(f"{settings.data_dir}/data.csv",header=[0, 1], index_col=0, parse_dates=True)
-    close_data = temp_data["Close"]
-    open_data = temp_data["Open"]
-    volume_data = temp_data["Volume"]
+    close_data = temp_data["Adj Close"]
+    open_data = temp_data["Open"] * (temp_data["Adj Close"] / temp_data["Close"])
+    volume_data = temp_data["Volume"] * temp_data["Close"]
     return close_data,open_data,volume_data
 
 def download_rates(settings):

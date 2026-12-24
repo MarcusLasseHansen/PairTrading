@@ -3,7 +3,7 @@ from modules.cointegration import calc_coint, significant_pairs
 from modules.find_pairs import find_pairs
 from modules.z_score import get_trade_data
 
-def run(settings, close_data_raw, open_data_raw, volume_data):
+def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     close_data = np.log(close_data_raw)
     dates = close_data_raw.index
 
@@ -28,7 +28,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
     for split_indx in range(settings.start_time, len(dates)-504, settings.retest_time):
         coint_pairs = find_pairs(close_data[split_indx-settings.pair_find_period:split_indx],
                                  close_data_raw[split_indx-settings.pair_find_period:split_indx],
-                                 volume_data.iloc[split_indx-settings.pair_find_period:split_indx],
+                                 dollar_volume_data.iloc[split_indx-settings.pair_find_period:split_indx],
                                  settings,
                                  spreads.iloc[split_indx-settings.pair_find_period:split_indx],
                                  z_scores.iloc[split_indx-settings.pair_find_period:split_indx],
@@ -39,7 +39,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         settings.coint = False
         non_coint_pairs = [pair for pair in find_pairs(close_data[split_indx-settings.pair_find_period:split_indx],
                                                        close_data_raw[split_indx-settings.pair_find_period:split_indx],
-                                                       volume_data.iloc[split_indx-settings.pair_find_period:split_indx],
+                                                       dollar_volume_data.iloc[split_indx-settings.pair_find_period:split_indx],
                                                        settings,
                                                        spreads.iloc[split_indx-settings.pair_find_period:split_indx],
                                                        z_scores.iloc[split_indx-settings.pair_find_period:split_indx],

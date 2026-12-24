@@ -4,7 +4,7 @@ from modules.engine import start_main_loop
 from dataclasses import replace
 from statsmodels.api import OLS
 
-def run(settings, close_data_raw, open_data_raw, volume_data):
+def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     original = replace(settings)
     close_data = np.log(close_data_raw)
     dates = close_data_raw.index
@@ -39,7 +39,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         for _z in zs:
             settings.init_time = _init_time
             settings.z_score_threshold = _z
-            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
+            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                               close_data, settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             init_z_tval.loc[_init_time, _z] = tval
@@ -58,7 +58,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         for _stop in time_stop:
             settings.init_time = _init_time
             settings.abs_time_max_days = _stop
-            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
+            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                               close_data, settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             init_stop_tval.loc[_init_time, _stop] = tval
@@ -77,7 +77,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         for _z in zs:
             settings.kalman_a = _a
             settings.z_score_threshold = _z
-            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
+            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                               close_data, settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             a_z_tval.loc[_a, _z] = tval
@@ -96,7 +96,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         for _stop in time_stop:
             settings.kalman_a = _a
             settings.abs_time_max_days = _stop
-            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
+            trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                               close_data, settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             a_stop_tval.loc[_a, _stop] = tval

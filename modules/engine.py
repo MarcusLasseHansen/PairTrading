@@ -9,7 +9,7 @@ from .z_score import get_trade_data
 
 
 @memory.cache
-def start_main_loop(close_data_raw, open_data_raw, volume_data,
+def start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                close_data, settings, dates):
     train_time = settings.train_time
     init_time = settings.init_time
@@ -63,7 +63,7 @@ def start_main_loop(close_data_raw, open_data_raw, volume_data,
         if (split_indx - start_time) % retest_time == 0:
             new_pairs = find_pairs(close_data[split_indx-pair_find_period:split_indx],
                                    close_data_raw[split_indx-pair_find_period:split_indx],
-                                   volume_data.iloc[split_indx-pair_find_period:split_indx],
+                                   dollar_volume_data.iloc[split_indx-pair_find_period:split_indx],
                                    settings,
                                    spreads.iloc[split_indx-pair_find_period:split_indx],
                                    z_scores.iloc[split_indx-pair_find_period:split_indx],

@@ -582,14 +582,14 @@ class Portfolio:
 
     def alpha_beta(self):
         daily_rf = (1 + self.risk_free_rates) ** (1 / 252) - 1
-        curves = {"": (self.equity_curve.pct_change() - (daily_rf if self.accrue_interest else 0.0))}
+        curves = {"": self.equity_curve.pct_change() - (daily_rf if self.accrue_interest else 0.0)}
         if self.accrue_interest:
-            curves[" no interest"] = (self.equity_no_int_curve.pct_change(), 0.0)
+            curves[" no interest"] = self.equity_no_int_curve.pct_change()
         ticker_width = max(len(t + suffix) for t in self.benchmark_prices.columns for suffix in curves)
         for ticker in self.benchmark_prices.columns:
             bench_ret = self.benchmark_prices[ticker].pct_change() - daily_rf
             for suffix, port_ret in curves.items():
-                temp_data = pd.concat([port_excess, bench_excess], axis=1, keys=["port", "bench"]).dropna()
+                temp_data = pd.concat([port_ret, bench_ret], axis=1, keys=["port", "bench"]).dropna()
                 size = len(temp_data)
                 lags = int(4 * (size / 100) ** (2 / 9)) # Newey & Wests standard general rule
                 # We use HAC as we expect periods of different volitility to produce uneven residuals -> Heteroskedasticity

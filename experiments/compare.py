@@ -2,18 +2,18 @@ import numpy as np
 import matplotlib.pyplot as plt
 from modules.engine import start_main_loop
 
-def run(settings, close_data_raw, open_data_raw, volume_data):
+def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     close_data = np.log(close_data_raw)
     dates = close_data_raw.index
 
     settings.method = "rolling_OLS"
     settings.hurst_limit = 0.40
-    rolling_ols_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
+    rolling_ols_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                      close_data, settings, dates)
     settings.method = "Kalman"
     settings.init_time = 504
     settings.hurst_limit = 0.20
-    kalman_portfolio = start_main_loop(close_data_raw, open_data_raw, volume_data,
+    kalman_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                      close_data, settings, dates)
     print("---KALMAN METRICS---")
     kalman_portfolio.print_metrics(settings.accrue_interest)

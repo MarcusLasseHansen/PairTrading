@@ -7,7 +7,7 @@ from modules.find_pairs import find_pairs
 from modules.trading_rules import EntryGate, entry_signal, frozen_z, should_exit
 from modules.z_score import get_trade_data
 
-def run(settings, close_data_raw, open_data_raw, volume_data):
+def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     original = replace(settings)
     close_data = np.log(close_data_raw)
     dates = close_data_raw.index
@@ -112,7 +112,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         if (split_indx - start_time) % retest_time == 0:
             new_pairs = find_pairs(close_data[split_indx-pair_find_period:split_indx],
                                    close_data_raw[split_indx-pair_find_period:split_indx],
-                                   volume_data.iloc[split_indx-pair_find_period:split_indx],
+                                   dollar_volume_data.iloc[split_indx-pair_find_period:split_indx],
                                    settings_1,
                                    spreads.iloc[split_indx-pair_find_period:split_indx],
                                    z_scores.iloc[split_indx-pair_find_period:split_indx],
@@ -121,7 +121,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
             for filter_type, filter_settings in order_of_filters.items():
                 filter_dict[filter_type] = find_pairs(close_data[split_indx-pair_find_period:split_indx],
                                                       close_data_raw[split_indx-pair_find_period:split_indx],
-                                                      volume_data.iloc[split_indx-pair_find_period:split_indx],
+                                                      dollar_volume_data.iloc[split_indx-pair_find_period:split_indx],
                                                       filter_settings,
                                                       spreads.iloc[split_indx-pair_find_period:split_indx],
                                                       z_scores.iloc[split_indx-pair_find_period:split_indx],
@@ -130,7 +130,7 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
             for ranking_type, ranking_settings in order_of_rankings.items():
                 ranked = list(find_pairs(close_data[split_indx-pair_find_period:split_indx],
                                          close_data_raw[split_indx-pair_find_period:split_indx],
-                                         volume_data.iloc[split_indx-pair_find_period:split_indx],
+                                         dollar_volume_data.iloc[split_indx-pair_find_period:split_indx],
                                          ranking_settings,
                                          spreads.iloc[split_indx-pair_find_period:split_indx],
                                          z_scores.iloc[split_indx-pair_find_period:split_indx],

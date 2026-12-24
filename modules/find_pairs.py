@@ -56,10 +56,10 @@ def _validate_settings(settings):
     if ranking == "min_spread_movement" and not (settings.hl_filter or settings.halflife_time_stoploss):
         raise Exception("min_spread_movement ranking needs half-lives. Enable hl_filter or time_stoploss")
 
-def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_scores, hedge_ratios):
+def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads, z_scores, hedge_ratios):
     _validate_settings(settings)
     #1. Liquidity
-    dollar_volume = (volume_data * close_data_raw).mean()
+    dollar_volume = (dollar_volume_data).mean()
     close_data = close_data[dollar_volume.index[dollar_volume >= settings.min_vol_price]]
 
     #2. Integration order
