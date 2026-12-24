@@ -110,7 +110,7 @@ class Settings:
         self.zero_crossings_min = int((self.pair_find_period/252)*12)
         if self.method not in ("rolling_OLS", "Kalman"):
             raise ValueError(f"method must be 'rolling_OLS' or 'Kalman', got {self.method!r}")
-        if self.start_time < self.init_time + self.pair_find_period:
+        if self.start_time < self.init_time + max(self.pair_find_period, self.train_time):
             raise ValueError("start_time must be at least init_time + pair_find_period")
         if self.pair_ranking == "pvalue" and not self.coint:
             raise ValueError("pair_ranking 'pvalue' needs coint=True")

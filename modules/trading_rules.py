@@ -32,3 +32,7 @@ class EntryGate:
         can_enter = self.ready.copy()
         self.ready &= ~(np.abs(z_now) > self.threshold)
         return can_enter
+
+    def reset(self, cols):
+        for col in cols:
+            self.ready[col] = False

@@ -184,13 +184,13 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
                     trade_count += 1
                     signal = np.sign(z_score)
             #spread.std scales with the estimated earnings of one pair trade
-            profit = trade_count * ((settings.z_score_threshold-settings.z_score_exit)*eval_spreads[(ticker_x,ticker_y)].std() - trade_cost)
+            profit = trade_count * ((settings.z_score_threshold-settings.z_score_exit)*spreads[(ticker_x,ticker_y)].std() - trade_cost)
             #print(profit)
             if profit > 0:
                 results[(ticker_x, ticker_y)] = profit
 
         elif settings.pair_ranking == "sigma":
-            results[(ticker_x, ticker_y)] = eval_spreads[(ticker_x,ticker_y)].std()
+            results[(ticker_x, ticker_y)] = spreads[(ticker_x,ticker_y)].std()
 
     if settings.hl_filter or settings.halflife_time_stoploss:
         return {pair: float(hl_df.at[pair]) for pair in sorted(results, key=results.get, reverse=sort_way)[:settings.max_find_pairs]}

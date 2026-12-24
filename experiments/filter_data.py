@@ -107,6 +107,7 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
         for key in stopped_today:
             log_exit(key, "stoploss", fill_price, today)
             del open_pairs[key]
+        gate.reset([pair_col[p] for p in stopped_today])
 
         #make this liquidity filter only
         if (split_indx - start_time) % retest_time == 0:

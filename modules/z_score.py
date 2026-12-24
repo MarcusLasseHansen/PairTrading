@@ -1,6 +1,8 @@
 import pandas as pd
 import numpy as np
+from .cache import memory
 
+@memory.cache
 def get_trade_data( close_data,
                     tickers_frozenset,
                     train_time=125,

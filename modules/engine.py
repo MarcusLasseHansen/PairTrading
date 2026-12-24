@@ -53,13 +53,14 @@ def start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
 
 
         trade_portfolio.update_interest(last_close, today)
-        trade_portfolio.stop_loss(signal_date,
+        stopped = trade_portfolio.stop_loss(signal_date,
                                   close_data_raw.loc[signal_date],
                                   today,
                                   fill_price,
                                   dates,
                                   z_row,
                                   close_data.iloc[sig_row])
+        gate.reset([pair_col[p] for p in stopped])
         if (split_indx - start_time) % retest_time == 0:
             new_pairs = find_pairs(close_data[split_indx-pair_find_period:split_indx],
                                    close_data_raw[split_indx-pair_find_period:split_indx],

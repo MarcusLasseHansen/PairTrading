@@ -177,6 +177,9 @@ class Portfolio:
         self.max_drawdown_no_int = 0.0
         self.peak_value_no_int = 0.0
         self.cash_interest_earned = 0.0
+        self._prev_equity = settings.initial_capital
+        self._prev_interest_earned = 0.0
+        self._no_int_equity = settings.initial_capital
 
         self.equity_curve = pd.Series(index=dates)
         self.equity_no_int_curve = pd.Series(index=dates)
@@ -498,7 +501,7 @@ class Portfolio:
         if self.settings.halflife_time_stoploss:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
-                if now - dates.get_loc(pos.entry_signal_date) > self.settings.max_halflife_time * pos.half_life:
+                if now - dates.get_loc(pos.entry_signal_date) >= self.settings.max_halflife_time * pos.half_life:
                     exit_z = frozen_z(signal_close_data[ticker_x], signal_close_data[ticker_y],
                                       pos.entry_alpha, pos.entry_beta,
                                       pos.entry_mean_spread, pos.entry_standard_deviation
@@ -509,7 +512,7 @@ class Portfolio:
         if self.settings.abs_time_stoploss:
             for (ticker_x, ticker_y), pos in list(self.positions.items()):
                 pair = (ticker_x,ticker_y)
-                if now - dates.get_loc(pos.entry_signal_date) > self.settings.abs_time_max_days:
+                if now - dates.get_loc(pos.entry_signal_date) >= self.settings.abs_time_max_days:
                     exit_z = frozen_z(signal_close_data[ticker_x], signal_close_data[ticker_y],
                                       pos.entry_alpha, pos.entry_beta,
                                       pos.entry_mean_spread, pos.entry_standard_deviation
