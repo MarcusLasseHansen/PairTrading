@@ -3,6 +3,7 @@ import pandas as pd
 from modules.engine import start_main_loop
 from dataclasses import replace
 from statsmodels.api import OLS
+from dataclasses import replace
 
 def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     original = replace(settings)
@@ -34,13 +35,11 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     a_z_trades = pd.DataFrame(index = hyperparameters)
     a_stop_trades = pd.DataFrame(index = hyperparameters)
     print("time v z")
-    settings.method = "rolling_OLS"
     for indx,_init_time in enumerate(times):
         for _z in zs:
-            settings.init_time = _init_time
-            settings.z_score_threshold = _z
+            run_settings = replace(original, method="rolling_OLS", init_time=_init_time, z_score_threshold=_z)
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
-                                              close_data, settings, dates)
+                                              close_data, run_settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             init_z_tval.loc[_init_time, _z] = tval
             init_z_pval.loc[_init_time, _z] = pval
@@ -51,15 +50,12 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     init_z_tval.to_csv("init_z.csv")
     init_z_pval.to_csv("init_z_pval.csv")
     init_z_trades.to_csv("init_z_trades.csv")
-    settings = replace(original)
-    settings.method = "rolling_OLS"
     print("time v stop")
     for indx,_init_time in enumerate(times):
         for _stop in time_stop:
-            settings.init_time = _init_time
-            settings.abs_time_max_days = _stop
+            run_settings = replace(original, method="rolling_OLS", init_time=_init_time, abs_time_max_days=_stop)
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
-                                              close_data, settings, dates)
+                                              close_data, run_settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             init_stop_tval.loc[_init_time, _stop] = tval
             init_stop_pval.loc[_init_time, _stop] = pval
@@ -70,15 +66,12 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     init_stop_tval.to_csv("init_stop.csv")
     init_stop_pval.to_csv("init_stop_pval.csv")
     init_stop_trades.to_csv("init_stop_trades.csv")
-    settings = replace(original)
-    settings.method = "Kalman"
     print("a v z")
     for indx,_a in enumerate(hyperparameters):
         for _z in zs:
-            settings.kalman_a = _a
-            settings.z_score_threshold = _z
+            run_settings = replace(original, method="Kalman", kalman_a=_a, z_score_threshold = _z)
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
-                                              close_data, settings, dates)
+                                              close_data, run_settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             a_z_tval.loc[_a, _z] = tval
             a_z_pval.loc[_a, _z] = pval
@@ -89,15 +82,12 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     a_z_tval.to_csv("a_z.csv")
     a_z_pval.to_csv("a_z_pval.csv")
     a_z_trades.to_csv("a_z_trades.csv")
-    settings = replace(original)
-    settings.method = "Kalman"
     print("a v stop")
     for indx,_a in enumerate(hyperparameters):
         for _stop in time_stop:
-            settings.kalman_a = _a
-            settings.abs_time_max_days = _stop
+            run_settings = replace(original, method="Kalman", kalman_a=_a, abs_time_max_days = _stop)
             trade_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
-                                              close_data, settings, dates)
+                                              close_data, run_settings, dates)
             tval, pval = daily_ret_hac(trade_portfolio)
             a_stop_tval.loc[_a, _stop] = tval
             a_stop_pval.loc[_a, _stop] = pval
