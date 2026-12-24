@@ -17,7 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description="Pairs Trading")
     parser.add_argument("--preset", choices=PRESETS, default="baseline")
     parser.add_argument("--data", help="folder with the data files, usually already defined by the preset")
-    parser.add_argument("--experiment", help="override the preset's experiment")
+    parser.add_argument("--experiment", choices=EXPERIMENTS, help="override the preset's experiment")
     args = parser.parse_args()
     overrides = {}
     if args.data:

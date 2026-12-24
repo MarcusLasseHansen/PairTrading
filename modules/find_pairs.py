@@ -127,7 +127,7 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
 
     # 7. Hurst exponent
     if settings.hurst_filter or settings.pair_ranking == "hurst_exp":
-        hurst_df = pd.DataFrame(columns=close_data.columns, index=close_data.columns)
+        hurst_df = pd.DataFrame(columns=close_data.columns, index=close_data.columns, dtype=float)
         for ticker_x, ticker_y in pairs_to_trade:
             hurst_df.at[ticker_x, ticker_y] = hurst(eval_spreads[(ticker_x, ticker_y)].to_numpy(), settings.hurst_max_lag)
         if settings.hurst_filter:
@@ -192,6 +192,7 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
         elif settings.pair_ranking == "sigma":
             results[(ticker_x, ticker_y)] = spreads[(ticker_x,ticker_y)].std()
 
+    results = {pair: score for pair, score in results.items() if np.isfinite(score)}
     if settings.hl_filter or settings.halflife_time_stoploss:
         return {pair: float(hl_df.at[pair]) for pair in sorted(results, key=results.get, reverse=sort_way)[:settings.max_find_pairs]}
     else:

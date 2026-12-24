@@ -39,7 +39,7 @@ def start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
     retest_time = settings.retest_time
     z_score_threshold = settings.z_score_threshold
     max_z_score = settings.maximum_z_score
-    gate = EntryGate(z_arr.shape[1], z_score_threshold)
+    gate = EntryGate(z_arr.shape[1], z_score_threshold, initial_z=z_arr[start_time - 1 if settings.buy_delay else start_time])
     for split_indx in range(start_time, len(dates)):
         today = dates[split_indx]
         last_close = close_data_raw.iloc[split_indx - 1]
@@ -51,8 +51,19 @@ def start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
         z_row = z_scores.iloc[sig_row]
         can_enter = gate.update(z_arr[sig_row], z_arr[sig_row - 1])
 
-
         trade_portfolio.update_interest(last_close, today)
+        for (ticker_x, ticker_y), pos in list(trade_portfolio.positions.items()):
+            z_score = z_arr[sig_row, pair_col[(ticker_x, ticker_y)]]
+            exit_z = frozen_z(close_arr[sig_row, ticker_col[ticker_x]], close_arr[sig_row, ticker_col[ticker_y]],
+                              pos.entry_alpha, pos.entry_beta,
+                              pos.entry_mean_spread, pos.entry_standard_deviation
+                              ) if settings.freeze_at_trade else z_score
+            if should_exit(pos.entry_signal, exit_z, settings.z_score_exit):
+                trade_portfolio.close_position((ticker_x, ticker_y),
+                                               fill_price,
+                                               signal_date,
+                                               today,
+                                               exit_z=exit_z)
         stopped = trade_portfolio.stop_loss(signal_date,
                                   close_data_raw.loc[signal_date],
                                   today,
@@ -70,21 +81,9 @@ def start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                    z_scores.iloc[split_indx-pair_find_period:split_indx],
                                    betas.iloc[split_indx-pair_find_period:split_indx]
                                    )
-        for (ticker_x, ticker_y), pos in list(trade_portfolio.positions.items()):
-            z_score = z_arr[sig_row, pair_col[(ticker_x,ticker_y)]]
-            exit_z = frozen_z(close_arr[sig_row, ticker_col[ticker_x]], close_arr[sig_row, ticker_col[ticker_y]],
-                              pos.entry_alpha, pos.entry_beta,
-                              pos.entry_mean_spread, pos.entry_standard_deviation
-                              ) if settings.freeze_at_trade else z_score
-            if should_exit(pos.entry_signal, exit_z, settings.z_score_exit):
-                trade_portfolio.close_position((ticker_x,ticker_y),
-                                               fill_price,
-                                               signal_date,
-                                               today,
-                                               exit_z=exit_z)
+
         if settings.rebalance_drift:
             trade_portfolio.rebalance(fill_price, betas.loc[signal_date])
-
         open_tickers = {t for p in trade_portfolio.positions.values() for t in (p.long_ticker, p.short_ticker)}
         for ticker_x, ticker_y in new_pairs:
             if ticker_x in open_tickers or ticker_y in open_tickers: # So we don't put all of our money in one stock

@@ -173,9 +173,9 @@ class Portfolio:
         #per-trade metrics in the trade log, entire portfolio tracking in the curves below
         self.trade_log = TradeLog()
         self.max_drawdown = 0.0
-        self.peak_value = 0.0
+        self.peak_value = settings.initial_capital
         self.max_drawdown_no_int = 0.0
-        self.peak_value_no_int = 0.0
+        self.peak_value_no_int = settings.initial_capital
         self.cash_interest_earned = 0.0
         self._prev_equity = settings.initial_capital
         self._prev_interest_earned = 0.0
@@ -255,10 +255,14 @@ class Portfolio:
                 self.equity(last_close) * self.settings.gross_leverage / self.max_open_trades,
                 self.cash
             )
+            if value_of_trade <= 0:
+                return
             dollar_long = value_of_trade / (1 + beta)
             dollar_short = beta * dollar_long
             stocks_long = int(dollar_long / fill_price[long_ticker])
             stocks_short = int(dollar_short / fill_price[short_ticker])
+            if stocks_long <= 0 or stocks_short <= 0:
+                return
 
             #assumes that we can short a position quickly and that it never declines the short
             self.cash -= stocks_long * fill_price[long_ticker]
@@ -334,12 +338,12 @@ class Portfolio:
         ))
 
     def return_on_gross(self):
-        gross = self.gross_dollars_curve.dropna()
+        gross_no_int = (self.gross_exposure_curve * self.equity_no_int_curve).dropna()
         pnl = self.equity_no_int_curve.dropna().iloc[-1] - self.initial_capital
-        years = len(gross) / 252
-        if years == 0 or gross.mean() <= 0:
+        years = len(gross_no_int) / 252
+        if years == 0 or gross_no_int.mean() <= 0:
             return np.nan
-        return pnl / gross.mean() / years
+        return pnl / gross_no_int.mean() / years
 
     def unrealized_value(self, prices):
         value = 0.0
@@ -383,11 +387,12 @@ class Portfolio:
     #modelled after ibkr pro plan
     def calculate_interest(self, last_close, day):
         benchmark = self.benchmark_rates.at[day]
-        nav = min(self.equity(last_close) / 100_000, 1)
-        long_cash = self.cash - self.short_market_value(last_close)  # exclude short proceeds
+        nav = max(min(self.equity(last_close) / 100_000, 1.0), 0.0)
+        short_coll = self.short_collateral(last_close)
+        long_cash = self.cash - short_coll
         cash_int = max(long_cash - 10_000, 0) * max(benchmark - self.interest, 0)
-        #short proceeds earn interest only on collateral above the first $100k
-        short_int = max(self.short_collateral(last_close) - 100_000, 0) * max(benchmark - self.short_interest, 0)
+        # short proceeds earn interest only on collateral above the first $100k
+        short_int = max(short_coll - 100_000, 0) * max(benchmark - self.short_interest, 0)
         return (cash_int + short_int) * nav / 360
 
     def trade_log_df(self):
@@ -422,6 +427,8 @@ class Portfolio:
             long_val += pos.long_shares * prices[pos.long_ticker]
             short_val += pos.short_shares * prices[pos.short_ticker]
         equity = self.equity(prices)
+        if equity <= 0:
+            return np.nan, np.nan
         return (long_val + short_val) / equity, (long_val - short_val) / equity
 
     def print_metrics(self, interest):
@@ -479,6 +486,12 @@ class Portfolio:
         print("Time in market:", (g > 0).mean())
         print("Cash consistency:", str(self.cash_consistency() * 100) + "%")
         print("Calmar ratio:", ((self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1)*100/self.max_drawdown)
+        if self.positions:
+            open_fees = sum(p.entry_fee for p in self.positions.values())
+            open_spread = sum(p.entry_spread for p in self.positions.values())
+            open_borrow = sum(p.borrow_cost for p in self.positions.values())
+            print(f"Open positions at end (excluded from trade log): {len(self.positions)} "
+                  f"(entry fees={open_fees:.2f}, entry spread={open_spread:.2f}, accrued borrow={open_borrow:.2f})")
         self.alpha_beta()
 
     def record_metrics(self,date,price):

@@ -23,8 +23,11 @@ def entry_signal(z, threshold):
 
 class EntryGate:
     #A pair can enter only after its z-score has crossed zero
-    def __init__(self, n_pairs, threshold):
-        self.ready = np.zeros(n_pairs, dtype=bool)
+    def __init__(self, n_pairs, threshold, initial_z=None):
+        if initial_z is None:
+            self.ready = np.zeros(n_pairs, dtype=bool)
+        else:
+            self.ready = np.isfinite(initial_z) & (np.abs(initial_z) <= threshold)
         self.threshold = threshold
 
     def update(self, z_now, z_before):
