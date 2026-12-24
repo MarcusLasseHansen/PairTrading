@@ -35,27 +35,35 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     z_score_threshold = settings.z_score_threshold
     max_z_score = settings.maximum_z_score
 
+    pair_records = {}
+
     def log_exit(key, reason, fill_price, exit_date):
-        name = key[0] + key[1] + str(open_pairs[key])
+        name = f"{key[0]}_{key[1]}_{open_pairs[key].date()}"
+        rec = pair_records[name]
         px_x, px_y = fill_price.at[key[0]], fill_price.at[key[1]]
-        b = pair_log.loc[name, "entry_beta"]
-        r_x = px_x / pair_log.loc[name, "entry_px_x"] - 1
-        r_y = px_y / pair_log.loc[name, "entry_px_y"] - 1
-        pair_log.loc[name, "open"] = False
-        pair_log.loc[name, "reason"] = reason
-        pair_log.loc[name, "exit_date"] = exit_date
-        pair_log.loc[name, "gross_ret"] = -pair_log.loc[name, "entry_signal"] * (r_x - b * r_y) / (1 + b)
+        b = rec["entry_beta"]
+        r_x = px_x / rec["entry_px_x"] - 1
+        r_y = px_y / rec["entry_px_y"] - 1
+        rec["open"] = False
+        rec["reason"] = reason
+        rec["exit_date"] = exit_date
+        rec["gross_ret"] = -rec["entry_signal"] * (r_x - b * r_y) / (1 + b)
 
     from copy import deepcopy
-    settings_1 = replace(original)
-    settings_1.coint = False
-    settings_1.io_filter = False
-    settings_1.near_size_filter = False
-    settings_1.hl_filter = False
-    settings_1.ret_corr = False
-    settings_1.px_corr = False
-    settings_1.hurst_filter = False
-    settings_1.hedge_ratio_stability_filter = False
+    settings_1 = replace(
+        original,
+        coint=False,
+        io_filter=False,
+        near_size_filter=False,
+        hl_filter=False,
+        ret_corr=False,
+        px_corr=False,
+        hurst_filter=False,
+        hedge_ratio_stability_filter=False,
+        fdr_method="OFF",
+        pair_ranking="ssd",
+        max_find_pairs=999999,
+    )
     settings_2 = deepcopy(settings_1); settings_2.coint = True
     settings_3 = deepcopy(settings_1); settings_3.near_size_filter = True
     settings_4 = deepcopy(settings_1); settings_4.hl_filter = True
@@ -65,33 +73,35 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     settings_8 = deepcopy(settings_1); settings_8.hedge_ratio_stability_filter = True
     settings_9 = deepcopy(settings_1); settings_9.hedge_ratio_stability_filter = True; settings_9.hurst_filter = True
     settings_10 = deepcopy(settings_1); settings_10.hl_filter = True; settings_10.hurst_filter = True
-    order_of_filters = {"coint": settings_2,
-                        "near_size": settings_3,
-                        "hl": settings_4,
-                        "ret_corr": settings_5,
-                        "px_corr": settings_6,
-                        "hurst": settings_7,
-                        "hedge_rat_stab": settings_8,
-                        "stab_hurst": settings_9,
-                        "hl_hurst": settings_10
-                        }
+    order_of_filters = {
+        "coint": settings_2,
+        "near_size": settings_3,
+        "hl": settings_4,
+        "ret_corr": settings_5,
+        "px_corr": settings_6,
+        "hurst": settings_7,
+        "hedge_rat_stab": settings_8,
+        "stab_hurst": settings_9,
+        "hl_hurst": settings_10,
+    }
     settings_11 = deepcopy(settings_1); settings_11.pair_ranking = "ssd"
     settings_12 = deepcopy(settings_1); settings_12.pair_ranking = "zero_crossings"
     settings_13 = deepcopy(settings_1); settings_13.pair_ranking = "expt_profit"
     settings_14 = deepcopy(settings_1); settings_14.pair_ranking = "hurst_exp"
     settings_15 = deepcopy(settings_1); settings_15.pair_ranking = "sigma"
-    order_of_rankings = {"ssd"                 : settings_11,
-                         "zero_crossings"      : settings_12,
-                         "expt_profit"         : settings_13,
-                         "hurst_exp"           : settings_14,
-                         "sigma"               : settings_15
-                         }
+    order_of_rankings = {
+        "ssd": settings_11,
+        "zero_crossings": settings_12,
+        "expt_profit": settings_13,
+        "hurst_exp": settings_14,
+        "sigma": settings_15,
+    }
     filter_dict = {}
     ranking_dict = {}
     open_pairs = {}
-    pair_log = pd.DataFrame()
 
-    gate = EntryGate(z_arr.shape[1], z_score_threshold)
+    start_sig_row = start_time - 1 if settings.buy_delay else start_time
+    gate = EntryGate(z_arr.shape[1], z_score_threshold, initial_z=z_arr[start_sig_row])
     for split_indx in range(start_time, len(dates)):
         today = dates[split_indx]
         if settings.buy_delay:
@@ -101,71 +111,56 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
         sig_row = split_indx - 1 if settings.buy_delay else split_indx
         can_enter = gate.update(z_arr[sig_row], z_arr[sig_row - 1])
 
+        reverted_today = []
+        for (ticker_x, ticker_y), entry_date in open_pairs.items():
+            z_score = z_arr[sig_row, pair_col[(ticker_x, ticker_y)]]
+            name_key = f"{ticker_x}_{ticker_y}_{entry_date.date()}"
+            rec = pair_records[name_key]
+            exit_z = frozen_z(
+                close_arr[sig_row, ticker_col[ticker_x]],
+                close_arr[sig_row, ticker_col[ticker_y]],
+                rec["entry_alpha"], rec["entry_beta"],
+                rec["entry_mean_spread"], rec["entry_standard_deviation"],
+            ) if settings.freeze_at_trade else z_score
+            if should_exit(rec["entry_signal"], exit_z, settings.z_score_exit):
+                log_exit((ticker_x, ticker_y), "reversion", fill_price, today)
+                reverted_today.append((ticker_x, ticker_y))
+        for key in reverted_today:
+            del open_pairs[key]
+
         now = dates.get_loc(signal_date)
-        stopped_today = [key for key, entry_date in open_pairs.items()
-                         if now - dates.get_loc(entry_date) > settings.abs_time_max_days]
+        stopped_today = [
+            key for key, entry_date in open_pairs.items()
+            if now - dates.get_loc(entry_date) >= settings.abs_time_max_days
+        ]
         for key in stopped_today:
             log_exit(key, "stoploss", fill_price, today)
             del open_pairs[key]
         gate.reset([pair_col[p] for p in stopped_today])
-
-        #make this liquidity filter only
-        if (split_indx - start_time) % retest_time == 0:
-            new_pairs = find_pairs(close_data[split_indx-pair_find_period:split_indx],
-                                   close_data_raw[split_indx-pair_find_period:split_indx],
-                                   dollar_volume_data.iloc[split_indx-pair_find_period:split_indx],
-                                   settings_1,
-                                   spreads.iloc[split_indx-pair_find_period:split_indx],
-                                   z_scores.iloc[split_indx-pair_find_period:split_indx],
-                                   betas.iloc[split_indx-pair_find_period:split_indx]
-                                   )
-            for filter_type, filter_settings in order_of_filters.items():
-                filter_dict[filter_type] = find_pairs(close_data[split_indx-pair_find_period:split_indx],
-                                                      close_data_raw[split_indx-pair_find_period:split_indx],
-                                                      dollar_volume_data.iloc[split_indx-pair_find_period:split_indx],
-                                                      filter_settings,
-                                                      spreads.iloc[split_indx-pair_find_period:split_indx],
-                                                      z_scores.iloc[split_indx-pair_find_period:split_indx],
-                                                      betas.iloc[split_indx-pair_find_period:split_indx]
-                                                      )
-            for ranking_type, ranking_settings in order_of_rankings.items():
-                ranked = list(find_pairs(close_data[split_indx-pair_find_period:split_indx],
-                                         close_data_raw[split_indx-pair_find_period:split_indx],
-                                         dollar_volume_data.iloc[split_indx-pair_find_period:split_indx],
-                                         ranking_settings,
-                                         spreads.iloc[split_indx-pair_find_period:split_indx],
-                                         z_scores.iloc[split_indx-pair_find_period:split_indx],
-                                         betas.iloc[split_indx-pair_find_period:split_indx]))
-                ranking_dict[ranking_type] = {p: i / len(ranked) for i, p in enumerate(ranked)}  # 0 = best
-
-
-        reverted_today = []
-        for (ticker_x, ticker_y), date in open_pairs.items():
-            z_score = z_arr[sig_row, pair_col[(ticker_x,ticker_y)]]
-            name_key = ticker_x+ticker_y+str(date)
-            entry_alpha = pair_log.loc[name_key, "entry_alpha"]
-            entry_beta = pair_log.loc[name_key, "entry_beta"]
-            entry_standard_deviation = pair_log.loc[name_key, "entry_standard_deviation"]
-            entry_mean_spread = pair_log.loc[name_key, "entry_mean_spread"]
-            signal = pair_log.loc[name_key, "entry_signal"]
-            exit_z = frozen_z(close_arr[sig_row, ticker_col[ticker_x]], close_arr[sig_row, ticker_col[ticker_y]],
-                              entry_alpha, entry_beta,
-                              entry_mean_spread, entry_standard_deviation
-                              ) if settings.freeze_at_trade else z_score
-            if should_exit(signal, exit_z, settings.z_score_exit):
-                log_exit((ticker_x, ticker_y), "reversion", fill_price, today)
-                reverted_today.append((ticker_x,ticker_y))
-        for key in reverted_today:
-            del open_pairs[key]
         closed_today = set(stopped_today + reverted_today)
 
+        if (split_indx - start_time) % retest_time == 0:
+            win_close = close_data[split_indx - pair_find_period:split_indx]
+            win_raw = close_data_raw[split_indx - pair_find_period:split_indx]
+            win_vol = dollar_volume_data.iloc[split_indx - pair_find_period:split_indx]
+            win_sp = spreads.iloc[split_indx - pair_find_period:split_indx]
+            win_z = z_scores.iloc[split_indx - pair_find_period:split_indx]
+            win_b = betas.iloc[split_indx - pair_find_period:split_indx]
+
+            new_pairs = find_pairs(win_close, win_raw, win_vol, settings_1, win_sp, win_z, win_b)
+            for filter_type, filter_settings in order_of_filters.items():
+                filter_dict[filter_type] = find_pairs(win_close, win_raw, win_vol, filter_settings, win_sp, win_z, win_b)
+            for ranking_type, ranking_settings in order_of_rankings.items():
+                ranked = list(find_pairs(win_close, win_raw, win_vol, ranking_settings, win_sp, win_z, win_b))
+                ranking_dict[ranking_type] = {p: i / len(ranked) for i, p in enumerate(ranked)} #0 = best
+
         for ticker_x, ticker_y in new_pairs:
-            if (ticker_x, ticker_y) in open_pairs.keys():
+            if (ticker_x, ticker_y) in open_pairs:
                 continue
             if (ticker_x, ticker_y) in closed_today:
                 continue
 
-            col = pair_col[(ticker_x,ticker_y)]
+            col = pair_col[(ticker_x, ticker_y)]
             z_score = z_arr[sig_row, col]
             hedge_ratio = beta_arr[sig_row, col]
             if pd.isna(z_score) or pd.isna(hedge_ratio):
@@ -177,26 +172,33 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
             if abs(z_score) > max_z_score:
                 continue
 
-            #long ticker_y, short ticker_x
             signal = entry_signal(z_score, z_score_threshold)
             if signal == 0:
                 continue
             open_pairs[(ticker_x, ticker_y)] = signal_date
-            name = ticker_x + ticker_y + str(signal_date)
-            temp_values = {"open": True,
-                           "reason": None,
-                           "entry_alpha": alpha_arr[sig_row, col],
-                           "entry_beta": hedge_ratio,
-                           "entry_standard_deviation": std_arr[sig_row, col],
-                           "entry_mean_spread": mean_arr[sig_row, col],
-                           "entry_signal": signal,
-                           "entry_px_x": fill_price.at[ticker_x],
-                           "entry_px_y": fill_price.at[ticker_y]}
+            name = f"{ticker_x}_{ticker_y}_{signal_date.date()}"
+            rec = {
+                "open": True,
+                "reason": None,
+                "entry_date": signal_date,
+                "exit_date": pd.NaT,
+                "gross_ret": np.nan,
+                "entry_alpha": alpha_arr[sig_row, col],
+                "entry_beta": hedge_ratio,
+                "entry_standard_deviation": std_arr[sig_row, col],
+                "entry_mean_spread": mean_arr[sig_row, col],
+                "entry_signal": signal,
+                "entry_px_x": fill_price.at[ticker_x],
+                "entry_px_y": fill_price.at[ticker_y],
+            }
             for filter_type in order_of_filters:
-                temp_values[filter_type] = (ticker_x, ticker_y) in filter_dict[filter_type]
+                rec[filter_type] = (ticker_x, ticker_y) in filter_dict[filter_type]
             for ranking_type in order_of_rankings:
-                temp_values["rank_" + ranking_type] = ranking_dict[ranking_type].get((ticker_x, ticker_y), np.nan)
-            for column, value in temp_values.items():
-                pair_log.loc[name, column] = value
+                rec["rank_" + ranking_type] = ranking_dict[ranking_type].get((ticker_x, ticker_y), np.nan)
+            pair_records[name] = rec
+
+    pair_log = pd.DataFrame.from_dict(pair_records, orient="index")
     print(pair_log)
-    pair_log.to_csv("filter_data.csv")
+    out_file = f"{settings.name}.csv"
+    print(f"Saving filter data to {out_file}")
+    pair_log.to_csv(out_file)

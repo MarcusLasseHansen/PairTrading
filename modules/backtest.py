@@ -443,7 +443,8 @@ class Portfolio:
                     break
         else:
             top_50_count = 0
-        cagr_incl_int = ((self.equity_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1) * 100 if years > 0 else np.nan
+        cagr_incl_int = ((self.equity_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1) * 100 if years > 0 and self.equity_curve.dropna().iloc[-1] > 0 else np.nan
+        cagr_excl_int = ((self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1) * 100 if years > 0 and self.equity_no_int_curve.dropna().iloc[-1] > 0 else np.nan
         print("Total trades:", len(trades))
         print("Winrate (raw):", trades.winrate("raw"))
         print("Winrate (after fees):", trades.winrate("fees"))
@@ -456,9 +457,12 @@ class Portfolio:
         print("Total borrow cost:", trades.total_borrow_cost())
         print("Average holding period (trading days):", held.mean())
         print("Max and min holding period (trading days):", held.max(), held.min())
-        print(f"Max Drawdown (incl. interest):", self.max_drawdown)
-        print(f"Max Drawdown (excl. interest):", self.max_drawdown_no_int)
+        print("CAGR (incl. interest, %):", cagr_incl_int)
+        print("CAGR (excl. interest, %):", cagr_excl_int)
+        print("Max Drawdown (incl. interest, %):", self.max_drawdown)
+        print("Max Drawdown (excl. interest, %):", self.max_drawdown_no_int)
         print("Calmar ratio (incl. interest):", (cagr_incl_int / self.max_drawdown) if self.max_drawdown > 0 else np.nan)
+        print("Calmar ratio (excl. interest):", (cagr_excl_int / self.max_drawdown_no_int) if self.max_drawdown_no_int > 0 else np.nan)
         print("Avg gross exposure:", g.mean())
         print("Max gross exposure:", g.max())
         print("Avg net exposure:", n.mean())
