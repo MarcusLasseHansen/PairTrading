@@ -73,8 +73,6 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
 
 
     if settings.hedge_ratio_stability_filter and pairs_to_trade:
-        stable_pairs = set()
-        # Stability: coefficient of variation of the hedge ratio
         stability_scores = {}
         for pair in pairs_to_trade:
             std = hedge_ratios[pair].std()
@@ -82,7 +80,7 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
             if np.isfinite(std) and np.isfinite(mean) and mean > 1e-12:
                 stability_scores[pair] = std / mean
         stability_limit = np.quantile(list(stability_scores.values()), settings.hedge_ratio_stable_quantile) if stability_scores else np.nan
-        stability_passed = [pair for pair, score in stability_scores.items() if score <= stability_limit]
+        stability_passed = {pair for pair, score in stability_scores.items() if score <= stability_limit}
         movement_scores = {}
         for pair in pairs_to_trade:
             step = hedge_ratios[pair].diff().abs().mean()
@@ -90,7 +88,8 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
             if np.isfinite(step) and np.isfinite(magnitude) and magnitude > 1e-12:
                 movement_scores[pair] = step / magnitude
         movement_limit = np.quantile(list(movement_scores.values()), settings.hedge_ratio_moving_quantile) if movement_scores else np.nan
-        stable_pairs = {pair for pair, score in movement_scores.items() if score <= movement_limit}
+        movement_passed = {pair for pair, score in movement_scores.items() if score <= movement_limit}
+        stable_pairs = stability_passed & movement_passed
 
 
 
@@ -151,7 +150,7 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
             continue
 
         if settings.pair_ranking == "min_spread_movement": ## prioritises stable pairs, however this is the opposite of what we want for profit -> losses outweigh constant small gains
-            results[(ticker_x,ticker_y)] = spreads[(ticker_x, ticker_y)].std() / hl_df.at[ticker_x,ticker_y]
+            results[(ticker_x,ticker_y)] = eval_spreads[(ticker_x, ticker_y)].std() / hl_df.at[ticker_x,ticker_y]
 
         elif settings.pair_ranking == "ssd":
             px = close_data_raw[[ticker_x, ticker_y]]
@@ -164,7 +163,7 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
                 sort_way = True
 
         elif settings.pair_ranking == "zero_crossings":
-            demeaned = spreads[(ticker_x,ticker_y)] - spreads[(ticker_x,ticker_y)].mean()
+            demeaned = eval_spreads[(ticker_x,ticker_y)] - eval_spreads[(ticker_x,ticker_y)].mean()
             zero_crossings = (demeaned * demeaned.shift(1) < 0).sum()
             if zero_crossings > settings.zero_crossings_min:
                 results[(ticker_x,ticker_y)] = zero_crossings
@@ -185,13 +184,13 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
                     trade_count += 1
                     signal = np.sign(z_score)
             #spread.std scales with the estimated earnings of one pair trade
-            profit = trade_count * ((settings.z_score_threshold-settings.z_score_exit)*spreads[(ticker_x,ticker_y)].std() - trade_cost)
+            profit = trade_count * ((settings.z_score_threshold-settings.z_score_exit)*eval_spreads[(ticker_x,ticker_y)].std() - trade_cost)
             #print(profit)
             if profit > 0:
                 results[(ticker_x, ticker_y)] = profit
 
         elif settings.pair_ranking == "sigma":
-            results[(ticker_x, ticker_y)] = spreads[(ticker_x,ticker_y)].std()
+            results[(ticker_x, ticker_y)] = eval_spreads[(ticker_x,ticker_y)].std()
 
     if settings.hl_filter or settings.halflife_time_stoploss:
         return {pair: float(hl_df.at[pair]) for pair in sorted(results, key=results.get, reverse=sort_way)[:settings.max_find_pairs]}

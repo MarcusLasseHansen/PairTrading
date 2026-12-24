@@ -119,10 +119,10 @@ def kalman_filter(filter_type, z_score_method, close_data, init_time, train_time
                                           for matrix in [betas, alphas, spreads, errors]
                                           )
     if z_score_method == "innovation":
-        error_stds = errors.rolling(train_time).std().shift(1)
+        error_stds = errors.rolling(train_time).std()
         z_scores = errors / error_stds
         spread_means = pd.DataFrame(0.0, index=errors.index, columns=errors.columns)
-        spread_stds = error_stds / (1.0 + betas)
+        spread_stds = error_stds / (1.0 + abs(betas))
     elif z_score_method == "spread":
         spread_means = spreads.rolling(train_time).mean()
         spread_stds = spreads.rolling(train_time).std()

@@ -12,7 +12,9 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
 
     def daily_ret_hac(trade_portfolio):
         # Newey-West (HAC) t-statistic for null hypothesis: Expt_val(daily_return) = 0
-        daily_pnl = trade_portfolio.equity_no_int_curve.pct_change().dropna()
+        daily_pnl = trade_portfolio.strategy_return_curve.dropna()
+        if len(daily_pnl) < 2 or daily_pnl.std() == 0:
+            return (np.nan, np.nan)
         if len(daily_pnl) < 2 or daily_pnl.std() == 0: return (np.nan, np.nan)
         lags = int(4 * (len(daily_pnl) / 100) ** (2 / 9))
         fit = OLS(daily_pnl.to_numpy(), np.ones(len(daily_pnl))).fit(cov_type="HAC", cov_kwds={"maxlags": lags})

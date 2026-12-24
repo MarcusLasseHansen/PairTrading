@@ -156,7 +156,7 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
                 reverted_today.append((ticker_x,ticker_y))
         for key in reverted_today:
             del open_pairs[key]
-        reverted_today = set(stopped_today + reverted_today)
+        closed_today = set(stopped_today + reverted_today)
 
         for ticker_x, ticker_y in new_pairs:
             if (ticker_x, ticker_y) in open_pairs.keys():

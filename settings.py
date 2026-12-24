@@ -26,7 +26,7 @@ class Settings:
     #############################
     retest_time: int = 21 #How often we attempt to find pairs to trade
     pair_find_period: int = 504 #The size of the rolling window in which we attempt to find pairs to trade # Litterature suggests cointegration has power at this lengthscale
-    start_time: int = 960+504 # The longest we will do robustness scan over + pair_find time
+    start_time: int = 960+504 # The longest we will do robustness scan over + train_time
     io_filter: bool = False # Enables or disables checking the integration order of tickers (coint is built upon tested tickers being assumed I(1)),
     near_size_filter: bool = False # Filters out pairs that have a severely different size (in theory tickers of same size should somewhat have the same liquidity properties)
     near_size_filter_max_diff: int = 3 # ticker A vol*price can maximally be k times the vol*price of ticker B
@@ -127,7 +127,7 @@ PRESETS = {
     "baseline": {},
     "kalman_baseline": dict(method="Kalman"),
     "kalman_comparison": dict(experiment="compare"),
-    "kalman_param_scan": dict(experiment="grid_search", max_pairs=50, initial_capital=10_000_000),
+    "kalman_param_scan": dict(experiment="grid_search", max_pairs=50, initial_capital=10_000_000, accrue_interest=False),
     "cointegration_persistence": dict(experiment="persistence"),
     "filter_rolling_ols_data": dict(experiment="filter_data", sigma_ranking_asc=True),
     "filter_kalman_data": dict(experiment="filter_data", method="Kalman", sigma_ranking_asc=True),

@@ -8,6 +8,8 @@ from .trading_rules import frozen_z
 def sharpe_ratio(port_return, annual_riskfree_rate):
     daily_rf = (1 + annual_riskfree_rate) ** (1 / 252) - 1
     excess_ret = port_return - daily_rf
+    if len(excess_ret) < 2 or excess_ret.std(ddof=1) == 0:
+        return np.nan
     return (252**0.5) * excess_ret.mean() / excess_ret.std(ddof=1)
 
 @dataclass
@@ -178,6 +180,7 @@ class Portfolio:
 
         self.equity_curve = pd.Series(index=dates)
         self.equity_no_int_curve = pd.Series(index=dates)
+        self.strategy_return_curve = pd.Series(index=dates, dtype=float)
         self.cash_curve = pd.Series(index=dates)
         self.gross_exposure_curve = pd.Series(index=dates)
         self.gross_dollars_curve = pd.Series(index=dates)
@@ -387,14 +390,12 @@ class Portfolio:
     def trade_log_df(self):
         return self.trade_log.to_df()
 
-    def update_max_drawdown(self,prices):
-        equity = self.equity(prices)
+    def update_max_drawdown(self, equity, equity_no_int):
         if equity > self.peak_value:
             self.peak_value = equity
         elif self.peak_value > 0:
             drawdown = (self.peak_value - equity) / self.peak_value * 100
             self.max_drawdown = max(self.max_drawdown, drawdown)
-        equity_no_int = equity - self.cash_interest_earned
         if equity_no_int > self.peak_value_no_int:
             self.peak_value_no_int = equity_no_int
         elif self.peak_value_no_int > 0:
@@ -439,6 +440,7 @@ class Portfolio:
                     break
         else:
             top_50_count = 0
+        cagr_incl_int = ((self.equity_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1) * 100 if years > 0 else np.nan
         print("Total trades:", len(trades))
         print("Winrate (raw):", trades.winrate("raw"))
         print("Winrate (after fees):", trades.winrate("fees"))
@@ -447,12 +449,13 @@ class Portfolio:
         print("Avg pnl per trade (after fees + borrow):", trades.pnl("net").mean())
         print("Amount of trades making up 50% of profits:", top_50_count)
         print("Total fees:", trades.total_fees())
+        print("Total spread cost:", trades.total_spread_cost())
         print("Total borrow cost:", trades.total_borrow_cost())
         print("Average holding period (trading days):", held.mean())
         print("Max and min holding period (trading days):", held.max(), held.min())
         print(f"Max Drawdown (incl. interest):", self.max_drawdown)
         print(f"Max Drawdown (excl. interest):", self.max_drawdown_no_int)
-        print("Calmar ratio (excl. interest):", (((self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1) * 100 / self.max_drawdown_no_int) if self.max_drawdown_no_int > 0 else np.nan)
+        print("Calmar ratio (incl. interest):", (cagr_incl_int / self.max_drawdown) if self.max_drawdown > 0 else np.nan)
         print("Avg gross exposure:", g.mean())
         print("Max gross exposure:", g.max())
         print("Avg net exposure:", n.mean())
@@ -465,21 +468,29 @@ class Portfolio:
             print("Sharpe ratio:", sharpe_ratio(self.equity_curve.pct_change(),self.risk_free_rates))
         else:
             print("Sharpe ratio:", sharpe_ratio(self.equity_curve.pct_change(),0))
-        print("Sharpe ratio excluding interest:", sharpe_ratio(self.equity_no_int_curve.pct_change(),0))
+        print("Sharpe ratio excluding interest:", sharpe_ratio(self.strategy_return_curve,0))
         print("Time in market:", (g > 0).mean())
         print("Cash consistency:", str(self.cash_consistency() * 100) + "%")
         print("Calmar ratio:", ((self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1)*100/self.max_drawdown)
         self.alpha_beta()
 
     def record_metrics(self,date,price):
-        self.update_max_drawdown(price)
-        self.equity_curve.at[date] = self.equity(price)
-        #Rounded to remove noise, hopefully we are working with enough money for it to not matter
-        self.equity_no_int_curve.at[date] = round(self.equity_curve.at[date] - self.cash_interest_earned, 6)
+        cur_equity = self.equity(price)
+        interest_today = self.cash_interest_earned - self._prev_interest_earned
+        daily_trading_pnl = (cur_equity - self._prev_equity) - interest_today
+        daily_trading_ret = daily_trading_pnl / self._prev_equity if self._prev_equity > 0 else 0.0
+        self._no_int_equity *= (1.0 + daily_trading_ret)
+        self._prev_equity = cur_equity
+        self._prev_interest_earned = self.cash_interest_earned
+
+        self.update_max_drawdown(cur_equity, self._no_int_equity)
+        self.equity_curve.at[date] = cur_equity
+        self.equity_no_int_curve.at[date] = round(self._no_int_equity, 6)
+        self.strategy_return_curve.at[date] = daily_trading_ret
         self.gross_exposure_curve.at[date], self.net_exposure_curve.at[date] = self.exposure(price)
-        self.gross_dollars_curve.at[date] = self.gross_exposure_curve.at[date] * self.equity_curve.at[date]
+        self.gross_dollars_curve.at[date] = self.gross_exposure_curve.at[date] * cur_equity
         self.cash_curve.at[date] = self.cash
-        self.cumulative_return.at[date] = ( self.equity_curve.at[date] / self.initial_capital ) - 1
+        self.cumulative_return.at[date] = (cur_equity / self.initial_capital) - 1
 
     def stop_loss(self, signal_date, check_price, fill_date, fill_price, dates, z_scores, signal_close_data):
         stopped = []
@@ -584,7 +595,7 @@ class Portfolio:
         daily_rf = (1 + self.risk_free_rates) ** (1 / 252) - 1
         curves = {"": self.equity_curve.pct_change() - (daily_rf if self.accrue_interest else 0.0)}
         if self.accrue_interest:
-            curves[" no interest"] = self.equity_no_int_curve.pct_change()
+            curves[" no interest"] = self.strategy_return_curve
         ticker_width = max(len(t + suffix) for t in self.benchmark_prices.columns for suffix in curves)
         for ticker in self.benchmark_prices.columns:
             bench_ret = self.benchmark_prices[ticker].pct_change() - daily_rf
