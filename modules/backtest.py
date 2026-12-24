@@ -124,7 +124,6 @@ class TradeLog:
     def total_borrow_cost(self):
         return sum(t.borrow_cost for t in self.trades)
 
-    #No this is not overengineered at all;P
     def by_reason(self, basis="net"):
         col = self.pnl_bases[basis]
         return self.to_df().groupby("reason")[col].agg(
@@ -589,8 +588,8 @@ class Portfolio:
         ticker_width = max(len(t + suffix) for t in self.benchmark_prices.columns for suffix in curves)
         for ticker in self.benchmark_prices.columns:
             bench_ret = self.benchmark_prices[ticker].pct_change() - daily_rf
-            for suffix, (port_ret, rf) in curves.items():
-                temp_data = pd.concat([port_ret, bench_ret], axis=1, keys=["port", "bench"]).dropna()
+            for suffix, port_ret in curves.items():
+                temp_data = pd.concat([port_excess, bench_excess], axis=1, keys=["port", "bench"]).dropna()
                 size = len(temp_data)
                 lags = int(4 * (size / 100) ** (2 / 9)) # Newey & Wests standard general rule
                 # We use HAC as we expect periods of different volitility to produce uneven residuals -> Heteroskedasticity

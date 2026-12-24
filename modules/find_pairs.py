@@ -73,11 +73,26 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
 
 
     if settings.hedge_ratio_stability_filter and pairs_to_trade:
-        stability_scores = {(ticker_x, ticker_y): hedge_ratios[(ticker_x, ticker_y)].std() / abs(hedge_ratios[(ticker_x, ticker_y)].mean()) for ticker_x, ticker_y in pairs_to_trade}
-        stability_limit = np.quantile(list(stability_scores.values()), settings.hedge_ratio_stable_quantile)
-        pairs_to_trade = [pair for pair in pairs_to_trade if stability_scores[pair] <= stability_limit]
-        movement_scores = {(ticker_x, ticker_y): hedge_ratios[(ticker_x, ticker_y)].diff().abs().mean() / hedge_ratios[(ticker_x, ticker_y)].abs().mean() for ticker_x, ticker_y in pairs_to_trade}
-        movement_limit = np.quantile(list(movement_scores.values()), settings.hedge_ratio_moving_quantile)
+        stable_pairs = set()
+        # Stability: coefficient of variation of the hedge ratio
+        stability_scores = {}
+        for pair in pairs_to_trade:
+            std = hedge_ratios[pair].std()
+            mean = abs(hedge_ratios[pair].mean())
+            if np.isfinite(std) and np.isfinite(mean) and mean > 1e-12:
+                stability_scores[pair] = std / mean
+        stability_limit = np.quantile(list(stability_scores.values()), settings.hedge_ratio_stable_quantile) if stability_scores else np.nan
+        stability_passed = [pair for pair, score in stability_scores.items() if score <= stability_limit]
+        movement_scores = {}
+        for pair in pairs_to_trade:
+            step = hedge_ratios[pair].diff().abs().mean()
+            magnitude = hedge_ratios[pair].abs().mean()
+            if np.isfinite(step) and np.isfinite(magnitude) and magnitude > 1e-12:
+                movement_scores[pair] = step / magnitude
+        movement_limit = np.quantile(list(movement_scores.values()), settings.hedge_ratio_moving_quantile) if movement_scores else np.nan
+        stable_pairs = {pair for pair, score in movement_scores.items() if score <= movement_limit}
+
+
 
     # 3. Cointegration filter
     #The hl filter is not used before coint on purpose, it measures the same mean reversion
@@ -88,7 +103,7 @@ def find_pairs(close_data, close_data_raw, volume_data, settings, spreads, z_sco
 
     # 4. Stability filter
     if settings.hedge_ratio_stability_filter:
-        pairs_to_trade = [pair for pair in pairs_to_trade if movement_scores[pair] <= movement_limit]
+        pairs_to_trade = [pair for pair in pairs_to_trade if pair in stable_pairs]
 
     # 5. correlation
     if settings.ret_corr:

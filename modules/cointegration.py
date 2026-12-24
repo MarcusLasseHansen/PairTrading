@@ -17,8 +17,11 @@ def _coint_pair(x, y, method, johan_alpha):
             res = coint_johansen(np.column_stack([x, y]), 0, 1)
         if np.abs(np.imag(res.eig)).max() > 1e-10:
             return np.nan
-        crit = res.cvt[0]   # crit = [90%, 95%, 99%]
-        return res.lr1[0] / crit[johan_alpha]
+        crit_r0 = res.cvt[0][johan_alpha]
+        crit_r1 = res.cvt[1][johan_alpha]
+        if res.lr1[1] > crit_r1:
+            return 0.0  # both series appear I(0)
+        return res.lr1[0] / crit_r0
     else:
         raise Exception(f"Could not find cointegration method {method}")
 

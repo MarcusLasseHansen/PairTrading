@@ -46,7 +46,6 @@ def run(settings, close_data_raw, open_data_raw, volume_data):
         pair_log.loc[name, "exit_date"] = exit_date
         pair_log.loc[name, "gross_ret"] = -pair_log.loc[name, "entry_signal"] * (r_x - b * r_y) / (1 + b)
 
-    # oh god
     from copy import deepcopy
     settings_1 = replace(original)
     settings_1.coint = False
