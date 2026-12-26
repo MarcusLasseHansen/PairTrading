@@ -3,7 +3,7 @@
 
 **We find no evidence that the Kalman filter outperforms Rolling OLS.** It wins more often, but its losses are larger relative to its wins. The two match in-sample on Sharpe ratio before interest. Kalman's is lower out-of-sample (0.11 vs. 0.51), but three years is too short to tell them apart.
 
-**Engle-Granger cointegration is a poor way to select pairs here.** Only 9.5% of pairs that pass this test for a stable long-run price relationship pass again over the next two years, compared to 8.5% of pairs that failed it. Trading only the 20% of pairs with the least volatile static spreads, plus a hedge-ratio stability filter, more than doubles in-sample profit and halves max drawdown.
+**Engle-Granger cointegration is a poor way to select pairs here.** Only 9.5% of pairs that pass this test for a stable long-run price relationship pass again over the next two years, compared to 8.5% of pairs that failed it. Trading only the 20% of pairs with the least volatile spreads, plus a hedge-ratio stability filter, more than doubles in-sample profit and halves max drawdown.
 
 Even then, **returns depend on market regime and are exposed to survivorship bias**, because the dataset contains only banks that still exist. Over 80% of Rolling OLS's in-sample profit, and over 90% of Kalman's, comes from 2020–2023, mainly from the 2020 and 2023 banking selloffs.
 
@@ -182,14 +182,14 @@ When more pairs pass the filter screening than the portfolio can hold, the ranki
 - zero_crossings: Descending count of spread zero-crossings (minimum 12/year). [1]
 - expt_profit: Descending estimated historical profit (trade_count × (2σ − trade_cost)).
 - hurst_exp: Ascending spread Hurst exponent (most mean-reverting first). [7]
-- sigma: Ascending spread standard deviation (lowest volatility first).
-- sigma_static_spread: Same as sigma, but measured on the static OLS spread, which uses one fixed hedge ratio for the whole selection window. The measure therefore does not depend on how quickly each model adapts its hedge ratio.
+- sigma: Ascending standard deviation of the model's own spread, which uses the time-varying hedge ratio from Rolling OLS or the Kalman filter.
+- sigma_static_spread: Same as sigma, but measured on the static OLS spread, which uses one fixed hedge ratio for the whole selection window. This measure therefore does not depend on how quickly each model adapts its hedge ratio.
 
 The tables below show the average gross return *(stoploss rate)*
 
 **Rolling OLS** (baseline avg gross return: +1.51%, stoploss rate: 59.7%):
 
-| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma | sigma_static_spread |
+| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma_static_spread | sigma |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Q1 (best)** | +1.53% *(55.7%)* | +1.63% *(51.2%)* | +1.55% *(70.2%)* | +1.36% *(52.6%)* | +1.42% *(53.4%)* | +1.56% *(49.5%)* |
 | **Q2** | +1.74% *(58.9%)* | +1.68% *(56.4%)* | +2.58% *(60.3%)* | +1.40% *(58.8%)* | +1.64% *(57.9%)* | +1.30% *(61.5%)* |
@@ -199,7 +199,7 @@ The tables below show the average gross return *(stoploss rate)*
 
 **Kalman Filter** (baseline avg gross return: +1.06%, stoploss rate: 46.5%):
 
-| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma | sigma_static_spread |
+| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma_static_spread | sigma |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Q1 (best)** | +1.15% *(43.9%)* | +0.85% *(45.7%)* | +1.71% *(46.7%)* | +0.92% *(43.8%)* | +0.98% *(43.1%)* | +0.94% *(37.6%)* |
 | **Q2** | +1.22% *(45.6%)* | +1.17% *(45.8%)* | +1.15% *(46.3%)* | +0.86% *(46.0%)* | +0.92% *(46.8%)* | +0.94% *(47.6%)* |
@@ -207,7 +207,7 @@ The tables below show the average gross return *(stoploss rate)*
 | **Q4** | +1.00% *(46.5%)* | +0.88% *(44.8%)* | +1.24% *(44.2%)* | +0.78% *(49.8%)* | +1.13% *(46.1%)* | +2.09% *(50.4%)* |
 | **Q5 (worst)** | +0.03% *(54.1%)* | +0.60% *(49.0%)* | +0.70% *(45.7%)* | +2.01% *(47.0%)* | +0.93% *(51.3%)* | +0.99% *(60.2%)* |
 
-In both models, the rankings mainly separate trades by stoploss rate, and sigma_static_spread does this best. As with the filters, a lower stoploss rate does not guarantee a higher mean gross return. On Rolling OLS, some of the highest returns appear in the quintiles with the most stoplosses, such as Q5 of hurst_exp and sigma_static_spread.
+In both models, the rankings mainly separate trades by stoploss rate, and sigma does this best. As with the filters, a lower stoploss rate does not guarantee a higher mean gross return. On Rolling OLS, some of the highest returns appear in the quintiles with the most stoplosses, such as Q5 of hurst_exp and sigma.
 
 These fifth quintile groups contain the widest and most volatile spreads, which among banks often belong to institutions in distress. The ticker universe omits delisted and bankrupt stocks, so every distressed bank in this dataset survived and eventually rebounded. The backtest captures the rebounds but misses the failures, so we treat the high Q5 returns as survivorship bias rather than a tradeable edge.
 
@@ -218,7 +218,7 @@ To reproduce the trade data behind the filter and ranking tables run python main
 To evaluate what happens when both the hedge ratio stability filter and a ranking method are applied, we calculate the average gross returns for each ranked pair (binned by quintiles).
 
 **Rolling OLS** (hedge_ratio_stable_quantile = 0.6 - filtered avg gross return: +1.62%, stoploss rate: 56.3%):
-| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma | sigma_static_spread |
+| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma_static_spread | sigma |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Q1 (best)** | +1.67% *(53.2%)* | +1.77% *(49.6%)* | +2.34% *(53.1%)* | +1.63% *(50.5%)* | +1.46% *(52.0%)* | +1.64% *(47.6%)* |
 | **Q2** | +1.60% *(57.3%)* | +1.74% *(51.7%)* | +2.35% *(52.0%)* | +1.63% *(55.2%)* | +1.83% *(52.8%)* | +1.64% *(54.6%)* |
@@ -227,7 +227,7 @@ To evaluate what happens when both the hedge ratio stability filter and a rankin
 | **Q5 (worst)** | +1.41% *(59.9%)* | +0.99% *(60.6%)* | +1.02% *(57.0%)* | +2.02% *(63.1%)* | +0.71% *(71.4%)* | +2.20% *(73.8%)* |
 
 **Kalman Filter** (hedge_ratio_stable_quantile = 0.8 - filtered avg gross return: +1.25%, stoploss rate: 45.7%):
-| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma | sigma_static_spread |
+| Quintile | ssd | zero_crossings | expt_profit | hurst_exp | sigma_static_spread | sigma |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Q1 (best)** | +1.12% *(43.5%)* | +1.03% *(44.4%)* | +2.31% *(44.3%)* | +0.94% *(43.6%)* | +0.97% *(43.1%)* | +0.90% *(38.0%)* |
 | **Q2** | +1.29% *(45.3%)* | +1.25% *(44.7%)* | +1.43% *(45.8%)* | +1.29% *(44.0%)* | +1.07% *(45.1%)* | +1.42% *(44.2%)* |
@@ -237,25 +237,25 @@ To evaluate what happens when both the hedge ratio stability filter and a rankin
 
 Without the filter, expt_profit favors wide spreads with unstable hedge ratios. On Rolling OLS, the filter removes many of these pairs, which lowers the Q1 stoploss rate from 70.2% to 53.1% and raises the mean gross return from +1.55% to +2.34%. Every other Rolling OLS ranker also improves in Q1.
 
-On Kalman (hedge_ratio_stable_quantile = 0.8), expt_profit Q1 also has the highest mean return of any Q1 group. Its stoploss rate falls from 46.7% to 44.3% and its mean return rises from +1.71% to +2.31%. In contrast, sigma_static_spread Q1 barely changes (+0.90% return and 38.0% stoploss vs. +0.94% and 37.6% unfiltered), even though the filter removes the 20% of eligible pairs with the least stable hedge ratios.
+On Kalman (hedge_ratio_stable_quantile = 0.8), expt_profit Q1 also has the highest mean return of any Q1 group. Its stoploss rate falls from 46.7% to 44.3% and its mean return rises from +1.71% to +2.31%. In contrast, sigma Q1 barely changes (+0.90% return and 38.0% stoploss vs. +0.94% and 37.6% unfiltered), even though the filter removes the 20% of eligible pairs with the least stable hedge ratios.
 
 To test whether the gains from expt_profit still come from survivorship bias after filtering, we recalculate Q1 returns after excluding, in turn, the top 5 tickers, the two banking-stress years (2020 and 2023), and any trade where one of the stocks had fallen more than 30% from its prior peak:
 
 | Model & Ranker (Q1) | Mean Return | Excl. Top 5 Tickers | Excl. 2020/2023 | Excl. >30% Drop |
 | :--- | :---: | :---: | :---: | :---: |
-| **OLS - sigma_static_spread** | +1.64% | +1.58% | +1.08% | +0.98% |
+| **OLS - sigma** | +1.64% | +1.58% | +1.08% | +0.98% |
 | **OLS - expt_profit** | +2.34% | +1.53% | +0.96% | +0.13% |
-| **Kalman - sigma_static_spread** | +0.90% | +0.96% | +0.62% | +0.58% |
+| **Kalman - sigma** | +0.90% | +0.96% | +0.62% | +0.58% |
 | **Kalman - expt_profit** | +2.31% | +1.01% | +1.83% | +0.89% |
 
-Expt_profit depends heavily on these trades in both models. On Rolling OLS, it falls behind sigma_static_spread in all three tests, and removing trades with a >30% drop cuts its return to +0.13% before costs. On Kalman, it stays ahead in all three tests, but its lead shrinks sharply without the top 5 tickers or the >30% drops, and a single bank (WAL) accounts for 49.5% of the gains. We therefore attribute its high returns largely to survivorship bias.
+Expt_profit depends heavily on these trades in both models. On Rolling OLS, it falls behind sigma in all three tests, and removing trades with a >30% drop cuts its return to +0.13% before costs. On Kalman, it stays ahead in all three tests, but its lead shrinks sharply without the top 5 tickers or the >30% drops, and a single bank (WAL) accounts for 49.5% of the gains. We therefore attribute its high returns largely to survivorship bias.
 
-We choose sigma_static_spread as the ranking method. Its returns change less when these trades are removed, and it has the lowest stoploss rates. We also keep the stability cutoffs from the ablation, because they remove pairs with unstable hedge ratios at almost no cost to Q1.
+We choose sigma as the ranking method. Its returns change less when these trades are removed, and it has the lowest stoploss rates. We also keep the stability cutoffs from the ablation, because they remove pairs with unstable hedge ratios at almost no cost to Q1.
 
 To reproduce these results run python main.py --preset hedge_ratio_test
 
 ### Applying the analysis
-We now run the full portfolio backtest with the selected rules and default trading parameters. Engle-Granger cointegration is turned off, and both models trade only the top quintile (max_ranking_score = 0.2) of sigma_static_spread. Each model also uses its stability filter from the ablation (hedge_ratio_stable_quantile = 0.6 for Rolling OLS and 0.8 for Kalman).
+We now run the full portfolio backtest with the selected rules and default trading parameters. Engle-Granger cointegration is turned off, and both models trade only the top quintile (max_ranking_score = 0.2) of sigma. Each model also uses its stability filter from the ablation (hedge_ratio_stable_quantile = 0.6 for Rolling OLS and 0.8 for Kalman).
 
 #### In-sample
 These settings give the following in-sample results:
@@ -287,7 +287,7 @@ Rolling OLS still comes out ahead, but the gap is now small. Kalman wins slightl
 Performance still depends on the market regime. From late 2013 to early 2020, both models earn little before interest (~$3200 for Rolling OLS and ~$1,600 for Kalman). Over 80% of Rolling OLS's profit, and over 90% of Kalman's, comes from 2020–2023, mostly from the 2020 and 2023 selloffs.
 
 Three factors are theorized as likely explanations for why 2014–2019 was so much weaker than 2020 and 2023:
-- US bank stocks were calm in 2014–2019, so the tightest quintile of sigma_static_spread leaves small payoffs that barely cover trading costs.
+- US bank stocks were calm in 2014–2019, so the tightest quintile of sigma leaves small payoffs that barely cover trading costs.
 - Prices and trading volumes were lower in earlier years, so fewer banks pass the fixed $10M daily dollar-volume cutoff and more capital sits idle.
 - Spreads widened sharply in 2020 and 2023, so reversions paid more. Because the dataset contains only survivors, every distressed bank also recovered, which inflates returns in those years.
 
@@ -335,7 +335,7 @@ This project tested whether a Kalman filter and better pair selection can make p
 
 **We find no evidence that the Kalman filter outperforms Rolling OLS** at either the baseline or the final settings. It wins more often, but its losses are larger relative to its wins. With the final settings, it matches Rolling OLS in-sample on Sharpe before interest but earns less in total. It also earns less out-of-sample, but the difference is within sampling noise. The parameter scan also found no settings worth tuning toward for either model.
 
-**Pair selection matters, but the Engle-Granger test does not help here.** Passing it says almost nothing about whether a pair will pass again, and most standard filters reduce gross returns even when they lower stoploss rates. Ranking pairs by static-spread volatility and removing unstable hedge ratios more than doubles in-sample profit and halves max drawdown. Out-of-sample, however, Rolling OLS keeps only a modest profit before interest, and Kalman barely breaks even.
+**Pair selection matters, but the Engle-Granger test does not help here.** Passing it says almost nothing about whether a pair will pass again, and most standard filters reduce gross returns even when they lower stoploss rates. Ranking pairs by the volatility of the models spread and removing unstable hedge ratios more than doubles in-sample profit and halves max drawdown. Out-of-sample, however, Rolling OLS keeps only a modest profit before interest, and Kalman barely breaks even.
 
 **Returns still depend on market regime and are exposed to survivorship bias.** Most of the in-sample profit comes from the 2020 and 2023 selloffs, when every bank in the dataset survived to rebound. Without that bias, it is doubtful that either model would beat cash in-sample.
 

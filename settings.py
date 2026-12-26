@@ -121,7 +121,7 @@ class Settings:
 # Each preset lists only what differs from the defaults above.
 POST_ANALYSIS = dict(experiment="compare", coint=False,
                      hedge_ratio_stability_filter=True, pair_ranking="sigma",
-                     sigma_ranking_asc=True, sigma_handle_frozen_spread=True,
+                     sigma_ranking_asc=True, sigma_handle_frozen_spread=False,
                      hedge_ratio_moving_quantile=1.0, hedge_ratio_stable_quantile=0.6,
                      max_ranking_score=0.2)
 OOS = dict(data_dir="oos_data", start_time=504 + 504,
