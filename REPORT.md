@@ -101,7 +101,7 @@ Robust settings should appear as broad plateaus of similar scores, while overfit
   width="1200"
 />
 
-Across all 572 cells, the mean $t$-statistic is 0.63. Although 81% of cells are positive, their results are correlated because they trade many of the same pairs over the same period. Only 9 cells exceed a $t$-statistic of 2, fewer than the ~14 expected by chance. Performance is weakest at the 10-day time stop and at entry thresholds of 1.25 or below, where more frequent trading raises transaction costs.
+Across all 572 cells, the mean $t$-statistic is 0.63. Although 81% of cells are positive, their results are correlated because they trade many of the same pairs over the same period. Only 6 cells exceed a $t$-statistic of 2, fewer than the ~14 expected by chance. Performance is weakest at the 10-day time stop and at entry thresholds of 1.25 or below, where more frequent trading raises transaction costs.
 
 The grid shows no statistically significant plateau, so we keep the default parameters, which sit in its interior rather than at an extreme.
 
@@ -114,9 +114,9 @@ Cointegration-based pairs trading assumes that pairs found to be cointegrated in
 
 | Metric | Pass rate |
 | :--- | :---: |
-+| **Passed / Total Liquid Pairs** | 8.89% |
-+| **Passed Again / Previously Passed** | 9.50% |
-+| **Newly Passed / Previously Failed** | 8.47% |
+| **Passed / Total Liquid Pairs** | 8.89% |
+| **Passed Again / Previously Passed** | 9.50% |
+| **Newly Passed / Previously Failed** | 8.47% |
 
 Passing the test says almost nothing about whether a pair will pass it again. The chance is 9.50% for pairs that passed before and 8.47% for the rest. Pairs may lose their relationship, but Engle-Granger also has low power on slowly mean-reverting spreads over 504 days, so a pair can stay cointegrated and still fail the second test. We cannot tell these cases apart here. Either way, a past pass is a poor selection rule, and pair selection should instead aim to predict whether a specific divergence will revert.
 
@@ -167,7 +167,7 @@ Hedge_rat_stab lowers the stoploss rate on Rolling OLS but slightly raises it on
   width="700"
 />
 
-+**Rolling OLS:** When both components keep the same share of trades, hedge_ratio_stable_quantile performs better, and combining the two adds almost nothing. Most of the improvement comes from removing the 20%–40% of pairs with the least stable hedge ratios. Average return is highest at 0.6, but the differences between nearby cutoffs may be noise.
+**Rolling OLS:** When both components keep the same share of trades, hedge_ratio_stable_quantile performs better, and combining the two adds almost nothing. Most of the improvement comes from removing the 20%–40% of pairs with the least stable hedge ratios. Average return is highest at 0.6, but the differences between nearby cutoffs may be noise.
 
 **Kalman Filter:** The two components work against each other. On its own, hedge_ratio_stable_quantile lowers stoplosses and raises gross returns at every cutoff, while hedge_ratio_moving_quantile raises stoploss rates across 0.8–0.4. Stricter values of the latter do raise the mean gross return, but this comes from a few large wins rather than consistent reversions.
 
@@ -252,6 +252,7 @@ Expt_profit depends heavily on these trades in both models. On Rolling OLS, it f
 
 We choose sigma_static_spread as the ranking method. Its returns change less when these trades are removed, and it has the lowest stoploss rates. We also keep the stability cutoffs from the ablation, because they remove pairs with unstable hedge ratios at almost no cost to Q1.
 
+To reproduce these results run python main.py --preset hedge_ratio_test
 
 ### Applying the analysis
 We now run the full portfolio backtest with the selected rules and default trading parameters. Engle-Granger cointegration is turned off, and both models trade only the top quintile (max_ranking_score = 0.2) of sigma_static_spread. Each model also uses its stability filter from the ablation (hedge_ratio_stable_quantile = 0.6 for Rolling OLS and 0.8 for Kalman).
@@ -260,7 +261,7 @@ We now run the full portfolio backtest with the selected rules and default tradi
 These settings give the following in-sample results:
 
 <img
-  src="insample_post_analytics.png"
+  src="results/insample_post_analytics.png"
   alt="In-sample test of found settings"
   width="700"
 />
@@ -286,7 +287,7 @@ Rolling OLS still comes out ahead, but the gap is now small. Kalman wins slightl
 Performance still depends on the market regime. From late 2013 to early 2020, both models earn little before interest (~$3200 for Rolling OLS and ~$1,600 for Kalman). Over 80% of Rolling OLS's profit, and over 90% of Kalman's, comes from 2020–2023, mostly from the 2020 and 2023 selloffs.
 
 Three factors are theorized as likely explanations for why 2014–2019 was so much weaker than 2020 and 2023:
-- US bank stocks were calm in 2014–2019, so the tightest quintile of `sigma_static_spread` leaves small payoffs that barely cover trading costs.
+- US bank stocks were calm in 2014–2019, so the tightest quintile of sigma_static_spread leaves small payoffs that barely cover trading costs.
 - Prices and trading volumes were lower in earlier years, so fewer banks pass the fixed $10M daily dollar-volume cutoff and more capital sits idle.
 - Spreads widened sharply in 2020 and 2023, so reversions paid more. Because the dataset contains only survivors, every distressed bank also recovered, which inflates returns in those years.
 
@@ -298,7 +299,7 @@ For replication of these results run python main.py --preset post_analysis
 Testing the settings described above over the out-of-sample period (Jan 2024 to Dec 2026, 743 trading days) gives the following results:
 
 <img
-  src="oos_post_analytics.png"
+  src="results/oos_post_analytics.png"
   alt="Out-of-sample test of found settings"
   width="700"
 />

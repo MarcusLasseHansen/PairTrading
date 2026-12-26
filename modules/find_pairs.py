@@ -191,9 +191,9 @@ def find_pairs(close_data, close_data_raw, dollar_volume_data, settings, spreads
 
         elif settings.pair_ranking == "sigma":
             if settings.sigma_handle_frozen_spread:
-                results[(ticker_x, ticker_y)] = spreads[(ticker_x,ticker_y)].std()
-            else:
                 results[(ticker_x, ticker_y)] = eval_spreads[(ticker_x,ticker_y)].std()
+            else:
+                results[(ticker_x, ticker_y)] = spreads[(ticker_x,ticker_y)].std()
 
     results = {pair: score for pair, score in results.items() if np.isfinite(score)}
     if settings.hl_filter or settings.halflife_time_stoploss:
