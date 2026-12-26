@@ -71,8 +71,6 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     settings_6 = deepcopy(settings_1); settings_6.px_corr = True
     settings_7 = deepcopy(settings_1); settings_7.hurst_filter = True
     settings_8 = deepcopy(settings_1); settings_8.hedge_ratio_stability_filter = True
-    settings_9 = deepcopy(settings_1); settings_9.hedge_ratio_stability_filter = True; settings_9.hurst_filter = True
-    settings_10 = deepcopy(settings_1); settings_10.hl_filter = True; settings_10.hurst_filter = True
     order_of_filters = {
         "coint": settings_2,
         "near_size": settings_3,
@@ -81,20 +79,20 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
         "px_corr": settings_6,
         "hurst": settings_7,
         "hedge_rat_stab": settings_8,
-        "stab_hurst": settings_9,
-        "hl_hurst": settings_10,
     }
     settings_11 = deepcopy(settings_1); settings_11.pair_ranking = "ssd"
     settings_12 = deepcopy(settings_1); settings_12.pair_ranking = "zero_crossings"
     settings_13 = deepcopy(settings_1); settings_13.pair_ranking = "expt_profit"
     settings_14 = deepcopy(settings_1); settings_14.pair_ranking = "hurst_exp"
     settings_15 = deepcopy(settings_1); settings_15.pair_ranking = "sigma"
+    settings_16 = deepcopy(settings_1); settings_16.pair_ranking = "sigma"; settings_16.sigma_handle_frozen_spread = True
     order_of_rankings = {
         "ssd": settings_11,
         "zero_crossings": settings_12,
         "expt_profit": settings_13,
         "hurst_exp": settings_14,
         "sigma": settings_15,
+        "sigma_static_spread": settings_16,
     }
     filter_dict = {}
     ranking_dict = {}

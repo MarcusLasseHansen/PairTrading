@@ -1,6 +1,6 @@
 import argparse
 
-from experiments import backtest, compare, filter_data, grid_search, persistence
+from experiments import backtest, compare, filter_data, grid_search, persistence, hedge_ratio_test
 from modules.data import download_benchmarks, download_data, download_rates, get_data
 from settings import PRESETS, make_settings
 
@@ -11,6 +11,7 @@ EXPERIMENTS = {
     "grid_search": grid_search.run,
     "persistence": persistence.run,
     "filter_data": filter_data.run,
+    "hedge_ratio_test": hedge_ratio_test.run,
 }
 
 def main():

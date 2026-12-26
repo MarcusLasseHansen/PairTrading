@@ -5,7 +5,7 @@ BANKS = ["JPM", "BAC", "C", "WFC", "BNY", "STT", "USB", "PNC", "TFC", "FITB", "K
 
 @dataclass
 class Settings:
-    # What to run: "compare", "backtest", "grid_search", "persistence" or "filter_data"
+    # What to run: "compare", "backtest", "grid_search", "persistence", "hedge_ratio_test", or "filter_data"
     experiment: str = "backtest"
     name: str = "baseline"  # set from the preset, names the output folder
     data_dir: str = "insample_data"
@@ -61,14 +61,16 @@ class Settings:
     #Rad, Low & Faff (2016): "ssd"
     #"sigma" - variance
     pair_ranking: str = "ssd"
+    max_ranking_score: float = 1.0 # 1.0 only uses the ranking to break ties, 0.2 picks the highest ranked quintiles
     sigma_ranking_asc: bool = False
+    sigma_handle_frozen_spread: bool = False # If this and frozen spreads are enabled it evalutes sigma on a static OLS instead of the adaptive model spread
     zero_crossings_min: int = 24 #how many spread zero crossings in a re period before we trade the pair
     max_find_pairs: int = 999999 # The best k pairs from the ranked pair search are sent to the trading loop, found out this is basically useless unless we find a really good ranking.
 
     #############################
     #-----trading parameters----#
     #############################
-    max_pairs: int = 3 #How many pairs we can trade at a time
+    max_pairs: int = 15 #How many pairs we can trade at a time
     z_score_threshold: float = 2.0 #z-score threshold before we attempt trading
     z_score_exit: float = 0.0 #at what z-score do we exit a pair
     maximum_z_score: float = float("inf") #if z-score is above this we should not enter a trade -> assumed structural break in pair
@@ -117,9 +119,11 @@ class Settings:
 
 
 # Each preset lists only what differs from the defaults above.
-FILTER_BET = dict(experiment="compare", coint=False, hl_filter=True, hurst_filter=True,
-                  pair_ranking="sigma", sigma_ranking_asc=False)
-ZERO_CROSSINGS = dict(experiment="compare", coint=False, pair_ranking="zero_crossings")
+POST_ANALYSIS = dict(experiment="compare", coint=False,
+                     hedge_ratio_stability_filter=True, pair_ranking="sigma",
+                     sigma_ranking_asc=True, sigma_handle_frozen_spread=True,
+                     hedge_ratio_moving_quantile=1.0, hedge_ratio_stable_quantile=0.6,
+                     max_ranking_score=0.2)
 OOS = dict(data_dir="oos_data", start_time=504 + 504,
            start_date="2019-12-29", end_date="2026-12-19")
 
@@ -131,10 +135,9 @@ PRESETS = {
     "cointegration_persistence": dict(experiment="persistence"),
     "filter_rolling_ols_data": dict(experiment="filter_data", sigma_ranking_asc=True),
     "filter_kalman_data": dict(experiment="filter_data", method="Kalman", sigma_ranking_asc=True),
-    "analysis_filter_bet": FILTER_BET,
-    "analysis_zero_crossings": ZERO_CROSSINGS,
-    "oos_filter_bet": {**FILTER_BET, **OOS},
-    "oos_zero_crossings": {**ZERO_CROSSINGS, **OOS},
+    "hedge_ratio_test": dict(experiment="hedge_ratio_test", coint=False, hedge_ratio_stability_filter=True, sigma_ranking_asc=True),
+    "post_analysis": POST_ANALYSIS,
+    "oos_post_analysis": {**POST_ANALYSIS, **OOS},
 }
 
 

@@ -81,6 +81,9 @@ def start_main_loop(close_data_raw, open_data_raw, dollar_volume_data,
                                    z_scores.iloc[split_indx-pair_find_period:split_indx],
                                    betas.iloc[split_indx-pair_find_period:split_indx]
                                    )
+            if new_pairs and settings.max_ranking_score < 1.0:
+                n_pairs = len(new_pairs)
+                new_pairs = {p: v for i, (p, v) in enumerate(new_pairs.items()) if i / n_pairs <= settings.max_ranking_score}
 
         if settings.rebalance_drift:
             trade_portfolio.rebalance(fill_price, betas.loc[signal_date])

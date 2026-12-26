@@ -10,7 +10,6 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
     dates = close_data_raw.index
     window = settings.pair_find_period
 
-    print("Note: Testing Engle-Granger cointegration persistence on liquid pairs only (no FDR).")
     coint_settings = replace(
         settings,
         coint=True,

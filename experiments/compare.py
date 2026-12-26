@@ -9,7 +9,7 @@ def run(settings, close_data_raw, open_data_raw, dollar_volume_data):
 
     ols_settings = replace(settings, method="rolling_OLS")
     rolling_ols_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data, close_data, ols_settings, dates)
-    kalman_settings = replace(settings, method="Kalman")
+    kalman_settings = replace(settings, method="Kalman", hedge_ratio_stable_quantile=0.8)
     kalman_portfolio = start_main_loop(close_data_raw, open_data_raw, dollar_volume_data, close_data, kalman_settings, dates)
 
     print("---KALMAN METRICS---")

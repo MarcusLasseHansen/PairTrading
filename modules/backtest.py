@@ -485,7 +485,6 @@ class Portfolio:
         print("Sharpe ratio excluding interest:", sharpe_ratio(self.strategy_return_curve,0))
         print("Time in market:", (g > 0).mean())
         print("Cash consistency:", str(self.cash_consistency() * 100) + "%")
-        print("Calmar ratio:", ((self.equity_no_int_curve.dropna().iloc[-1] / self.initial_capital) ** (1 / years) - 1)*100/self.max_drawdown)
         if self.positions:
             open_fees = sum(p.entry_fee for p in self.positions.values())
             open_spread = sum(p.entry_spread for p in self.positions.values())
